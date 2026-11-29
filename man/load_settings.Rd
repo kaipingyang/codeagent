@@ -4,7 +4,11 @@
 \alias{load_settings}
 \title{Load codeagent settings}
 \usage{
-load_settings(cwd = getwd(), setting_sources = c("user", "project"))
+load_settings(
+  cwd = getwd(),
+  setting_sources = c("user", "project"),
+  claude_md_root = NULL
+)
 }
 \arguments{
 \item{cwd}{Character. Working directory (used to locate \code{.codeagent/settings.json}
@@ -21,6 +25,13 @@ uses \code{"project"}, so the runtime user's personal \code{settings.json} and
 Not covered: \verb{CODEAGENT_*} variables in \verb{~/.Renviron}, auto-memory and
 user-level skill directories, which follow \code{CODEAGENT_HOME} and the btw
 skill paths.}
+
+\item{claude_md_root}{\code{NULL} (default) or a directory: project-level
+instruction files are looked for from \code{cwd} up to this directory and not
+above it. A host app whose workspace sits inside another project (e.g. a
+per-user workspace under the app's own repository) passes \code{cwd}, so only
+the workspace's own \code{CLAUDE.md} is loaded, not the repository's
+developer instructions. Must be \code{cwd} or one of its parents.}
 }
 \value{
 A named list of settings.

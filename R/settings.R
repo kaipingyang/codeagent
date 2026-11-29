@@ -126,9 +126,16 @@ NULL
 #'   Not covered: `CODEAGENT_*` variables in `~/.Renviron`, auto-memory and
 #'   user-level skill directories, which follow `CODEAGENT_HOME` and the btw
 #'   skill paths.
+#' @param claude_md_root `NULL` (default) or a directory: project-level
+#'   instruction files are looked for from `cwd` up to this directory and not
+#'   above it. A host app whose workspace sits inside another project (e.g. a
+#'   per-user workspace under the app's own repository) passes `cwd`, so only
+#'   the workspace's own `CLAUDE.md` is loaded, not the repository's
+#'   developer instructions. Must be `cwd` or one of its parents.
 #' @return A named list of settings.
 #' @export
-load_settings <- function(cwd = getwd(), setting_sources = c("user", "project")) {
+load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
+                          claude_md_root = NULL) {
   setting_sources <- .check_setting_sources(setting_sources)
   use_user    <- "user" %in% setting_sources
   use_project <- "project" %in% setting_sources
@@ -294,7 +301,9 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"))
   }
 
   # CLAUDE.md (loaded as context, not merged as settings)
-  settings$claude_md <- .load_claude_md(cwd, user = use_user, project = use_project)
+  settings$claude_md <- .load_claude_md(cwd, user = use_user, project = use_project,
+                                        root = claude_md_root)
+  settings$claude_md_root <- claude_md_root
 
   settings
 }
@@ -397,7 +406,8 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"))
 #' @param project Logical. Include the files from `cwd` upwards.
 #' @return Character(1) with merged contents, or NULL if none found.
 #' @keywords internal
-.load_claude_md <- function(cwd, user = TRUE, project = TRUE) {
+.load_claude_md <- function(cwd, user = TRUE, project = TRUE, root = NULL) {
+  root <- .check_claude_md_root(root, cwd)
   candidates <- character(0)
 
   # User-level memory (lowest priority; appears first)
@@ -418,6 +428,7 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"))
   for (i in seq_len(if (isTRUE(project)) 5L else 0L)) {
     for (fname in agent_filenames)
       walk <- c(walk, file.path(path, fname))
+    if (!is.null(root) && identical(.norm_dir(path), root)) break
     parent <- dirname(path)
     if (parent == path) break
     path <- parent
@@ -444,7 +455,7 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"))
     body <- expanded$text
     seen <- expanded$seen
     loaded <- c(loaded, norm)
-    parts <- c(parts, sprintf("<!-- source: %s -->\n%s", norm, body))
+    parts <- c(parts, sprintf("<!-- source: %s -->\n%s", .claude_md_label(norm, cwd), body))
   }
 
   if (!length(parts)) return(NULL)
@@ -622,6 +633,35 @@ use_codeagent_settings <- function(scope = c("user", "project"),
 
   if (length(issues)) cat("\n")
   invisible(issues)
+}
+
+# Normalised directory path (no trailing slash).
+.norm_dir <- function(x) sub("/+$", "", normalizePath(x, winslash = "/", mustWork = FALSE))
+
+# `claude_md_root`: NULL, or `cwd` / one of its parents (normalised).
+.check_claude_md_root <- function(root, cwd) {
+  if (is.null(root)) return(NULL)
+  if (!is.character(root) || length(root) != 1L || is.na(root) || !nzchar(root))
+    stop("`claude_md_root` must be NULL or a directory path.", call. = FALSE)
+  r <- .norm_dir(root); w <- .norm_dir(cwd)
+  if (!identical(r, w) && !startsWith(w, paste0(r, "/")))
+    stop("`claude_md_root` must be the working directory or one of its parents.", call. = FALSE)
+  r
+}
+
+# How an instruction file is named in the system prompt: relative to the
+# working directory ("./CLAUDE.md", "../CLAUDE.md") or the home directory
+# ("~/.claude/CLAUDE.md"), never the absolute path -- a per-user path there
+# would make every user's system prompt different and defeat the provider's
+# prompt cache.
+.claude_md_label <- function(path, cwd) {
+  p <- .norm_dir(path); w <- .norm_dir(cwd); h <- .norm_dir(path.expand("~"))
+  if (startsWith(p, paste0(w, "/"))) return(paste0("./", substring(p, nchar(w) + 2L)))
+  d <- dirname(p); up <- 0L; a <- w
+  while (up < 10L && !identical(a, d) && dirname(a) != a) { a <- dirname(a); up <- up + 1L }
+  if (identical(a, d)) return(paste0(strrep("../", up), basename(p)))
+  if (startsWith(p, paste0(h, "/"))) return(paste0("~/", substring(p, nchar(h) + 2L)))
+  p
 }
 
 # Validate a `setting_sources` value (Claude Agent SDK naming). codeagent has

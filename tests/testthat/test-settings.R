@@ -305,3 +305,46 @@ test_that(".load_claude_md de-duplicates identical paths", {
   # "ONLY_ONCE" should appear exactly once even though walk-up may revisit
   expect_equal(lengths(regmatches(merged, gregexpr("ONLY_ONCE", merged))), 1L)
 })
+
+test_that(".load_claude_md stops at claude_md_root: a workspace inside a repository loads only its own", {
+  repo <- tempfile("camd_repo_"); ws <- file.path(repo, "history", "workspaces", "a.user")
+  dir.create(ws, recursive = TRUE); on.exit(unlink(repo, recursive = TRUE), add = TRUE)
+  writeLines("REPO_DEVELOPER_RULE", file.path(repo, "CLAUDE.md"))
+  writeLines("WORKSPACE_RULE", file.path(ws, "CLAUDE.md"))
+  all <- codeagent:::.load_claude_md(ws, user = FALSE)
+  expect_match(all, "REPO_DEVELOPER_RULE")                      # default: walks up
+  own <- codeagent:::.load_claude_md(ws, user = FALSE, root = ws)
+  expect_match(own, "WORKSPACE_RULE")
+  expect_false(grepl("REPO_DEVELOPER_RULE", own))
+  mid <- codeagent:::.load_claude_md(ws, user = FALSE, root = repo)   # up to the repository, inclusive
+  expect_match(mid, "REPO_DEVELOPER_RULE")
+  other <- tempfile("camd_other_"); dir.create(other); on.exit(unlink(other, recursive = TRUE), add = TRUE)
+  expect_error(codeagent:::.load_claude_md(ws, user = FALSE, root = other), "working directory or one of its parents")
+  s <- load_settings(ws, setting_sources = "project", claude_md_root = ws)
+  expect_false(grepl("REPO_DEVELOPER_RULE", s$claude_md))
+})
+
+test_that("instruction files are named relative to cwd / home, so the system prompt is the same for every user", {
+  repo <- tempfile("camd_lbl_"); dir.create(repo); on.exit(unlink(repo, recursive = TRUE), add = TRUE)
+  mk <- function(u) { d <- file.path(repo, "workspaces", u); dir.create(d, recursive = TRUE)
+    writeLines("SAME_RULES", file.path(d, "CLAUDE.md")); d }
+  a <- mk("a.user"); b <- mk("b.user")
+  la <- codeagent:::.load_claude_md(a, user = FALSE, root = a)
+  lb <- codeagent:::.load_claude_md(b, user = FALSE, root = b)
+  expect_identical(as.character(la), as.character(lb))
+  expect_match(la, "<!-- source: ./CLAUDE.md -->", fixed = TRUE)
+  expect_identical(codeagent:::.claude_md_label(file.path(repo, "CLAUDE.md"), a), "../../CLAUDE.md")
+  expect_identical(codeagent:::.claude_md_label(file.path(path.expand("~"), ".claude", "CLAUDE.md"), a), "~/.claude/CLAUDE.md")
+})
+
+test_that("two users' clients with the same instructions get the same system prompt", {
+  repo <- tempfile("camd_sp_"); dir.create(repo); on.exit(unlink(repo, recursive = TRUE), add = TRUE)
+  mk <- function(u) { d <- file.path(repo, "workspaces", u); dir.create(d, recursive = TRUE)
+    writeLines("HOST_RULES", file.path(d, "CLAUDE.md")); d }
+  a <- mk("a.user"); b <- mk("b.user")
+  chat <- function() ellmer::chat_openai(model = "gpt-4.1", credentials = function() "x", echo = "none")
+  ca <- codeagent_client(chat(), cwd = a, register_tools = FALSE, setting_sources = "project", skills = FALSE, claude_md_root = a)
+  cb <- codeagent_client(chat(), cwd = b, register_tools = FALSE, setting_sources = "project", skills = FALSE, claude_md_root = b)
+  expect_identical(ca$chat$get_system_prompt(), cb$chat$get_system_prompt())
+  expect_false(grepl(a, ca$chat$get_system_prompt(), fixed = TRUE))
+})

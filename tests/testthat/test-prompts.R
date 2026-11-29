@@ -106,11 +106,14 @@ test_that(".prompt_actions covers reversibility and risky-ops guidance", {
   expect_match(a, "force-push")
 })
 
-test_that(".prompt_identity interpolates cwd and model", {
+test_that(".prompt_identity names the model but not the working directory (cache-stable)", {
   s <- .mk_settings(model = "MODEL_ABC")
   id <- codeagent:::.prompt_identity(s, "/some/work/dir")
-  expect_match(id, "/some/work/dir")
+  expect_false(grepl("/some/work/dir", id, fixed = TRUE))
   expect_match(id, "MODEL_ABC")
+  # the working directory reaches the model through the per-turn reminder
+  r <- codeagent:::.build_system_reminder(s, iteration = 2L, cwd = "/some/work/dir")
+  expect_match(r, "Working directory: /some/work/dir", fixed = TRUE)
 })
 
 test_that(".prompt_context_blocks injects CLAUDE.md + permission mode", {

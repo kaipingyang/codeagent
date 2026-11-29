@@ -1,5 +1,19 @@
 # codeagent (development version)
 
+* The system prompt is the same for every user and session with the same
+  instructions, so the provider's prompt cache can share it (and the tool
+  definitions after it): it no longer names the working directory (the
+  per-turn system reminder still does), and instruction files are labelled
+  relative to the working directory or home (`<!-- source: ./CLAUDE.md -->`)
+  instead of by absolute path. A host with per-user workspaces had a
+  different prompt for every user from its second line on.
+
+* `codeagent_client(claude_md_root =)` / `load_settings(claude_md_root =)`:
+  project-level `CLAUDE.md` / `AGENTS.md` files are looked for from `cwd` up to
+  this directory, not above it. A host whose per-user workspaces sit inside
+  its own repository passes `cwd`; without it the repository's developer
+  instructions were loaded into the app's agent.
+
 * `tools =` now also decides what is built, not only what is kept: btw's tool
   list is built only for the btw groups the selection names (none for a
   selection without btw groups, which also skips btw's GitHub authentication

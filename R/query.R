@@ -232,6 +232,11 @@ print.CodeagentClient <- function(x, ...) {
 #'   built-in. An entry that is neither an existing directory nor a
 #'   discovered skill is an error. The `use_skill` tool itself is registered
 #'   only when `tools` includes the `skills` group (or is `NULL`).
+#' @param claude_md_root `NULL` (default) or a directory: project-level
+#'   `CLAUDE.md` / `AGENTS.md` files are looked for from `cwd` up to this
+#'   directory, not above it (see [load_settings()]). A host whose per-user
+#'   workspace sits inside its own repository passes `cwd`, so the repository's
+#'   developer instructions do not reach the app's agent.
 #' @return Object of class `CodeagentClient` with `$chat`, `$settings`, and
 #'   `$data_shield` (NULL when disabled).
 #' @export
@@ -251,7 +256,8 @@ codeagent_client <- function(
   tools              = NULL,
   disallowed_tools   = NULL,
   setting_sources    = c("user", "project"),
-  skills             = NULL
+  skills             = NULL,
+  claude_md_root     = NULL
 ) {
   chat_supplied <- !is.null(chat)
 
@@ -274,7 +280,7 @@ codeagent_client <- function(
   .check_skills_arg(skills)
 
   setting_sources <- .check_setting_sources(setting_sources)
-  settings <- load_settings(cwd, setting_sources = setting_sources)
+  settings <- load_settings(cwd, setting_sources = setting_sources, claude_md_root = claude_md_root)
   settings$setting_sources     <- setting_sources
   settings$permission_mode     <- permission_mode
   # Merge rules: caller-supplied rules take priority over settings.json rules.

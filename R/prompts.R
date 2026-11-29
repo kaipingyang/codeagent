@@ -14,13 +14,16 @@
 #' @keywords internal
 NULL
 
-# Identity + environment framing.
+# Identity + environment framing. No working directory here: it differs per
+# user / session and, this close to the top, would stop the provider's prompt
+# cache from sharing the system prompt (and the tool definitions after it)
+# between sessions. The per-turn system reminder carries it
+# (.build_system_reminder()). `cwd` is kept for callers.
 .prompt_identity <- function(settings, cwd = getwd()) {
   paste0(
     "You are codeagent, an R-native AI coding assistant -- an R reimplementation ",
     "of Claude Code's agent harness built on ellmer + btw. You run both as a ",
     "terminal REPL and inside a Shiny app.\n",
-    "Working directory: ", cwd, "\n",
     "Model: ", settings$model %||% "(auto)"
   )
 }
