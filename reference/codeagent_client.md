@@ -26,7 +26,8 @@ codeagent_client(
   tools = NULL,
   disallowed_tools = NULL,
   setting_sources = c("user", "project"),
-  skills = NULL
+  skills = NULL,
+  claude_md_root = NULL
 )
 ```
 
@@ -173,6 +174,16 @@ codeagent_client(
   directory nor a discovered skill is an error. The `use_skill` tool
   itself is registered only when `tools` includes the `skills` group (or
   is `NULL`).
+
+- claude_md_root:
+
+  `NULL` (default) or a directory: project-level `CLAUDE.md` /
+  `AGENTS.md` files are looked for from `cwd` up to this directory, not
+  above it (see
+  [`load_settings()`](https://kaipingyang.github.io/codeagent/reference/load_settings.md)).
+  A host whose per-user workspace sits inside its own repository passes
+  `cwd`, so the repository's developer instructions do not reach the
+  app's agent.
 
 ## Value
 

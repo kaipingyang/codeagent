@@ -7,7 +7,11 @@ security-sensitive project settings are ignored.
 ## Usage
 
 ``` r
-load_settings(cwd = getwd(), setting_sources = c("user", "project"))
+load_settings(
+  cwd = getwd(),
+  setting_sources = c("user", "project"),
+  claude_md_root = NULL
+)
 ```
 
 ## Arguments
@@ -32,6 +36,15 @@ load_settings(cwd = getwd(), setting_sources = c("user", "project"))
   `CODEAGENT_*` variables in `~/.Renviron`, auto-memory and user-level
   skill directories, which follow `CODEAGENT_HOME` and the btw skill
   paths.
+
+- claude_md_root:
+
+  `NULL` (default) or a directory: project-level instruction files are
+  looked for from `cwd` up to this directory and not above it. A host
+  app whose workspace sits inside another project (e.g. a per-user
+  workspace under the app's own repository) passes `cwd`, so only the
+  workspace's own `CLAUDE.md` is loaded, not the repository's developer
+  instructions. Must be `cwd` or one of its parents.
 
 ## Value
 
