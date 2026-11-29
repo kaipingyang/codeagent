@@ -20,7 +20,8 @@ codeagent_client(
   tools = NULL,
   disallowed_tools = NULL,
   setting_sources = c("user", "project"),
-  skills = NULL
+  skills = NULL,
+  claude_md_root = NULL
 )
 }
 \arguments{
@@ -114,6 +115,12 @@ skills, e.g. \code{c("skills", "compact")} for a host's own skills plus one
 built-in. An entry that is neither an existing directory nor a
 discovered skill is an error. The \code{use_skill} tool itself is registered
 only when \code{tools} includes the \code{skills} group (or is \code{NULL}).}
+
+\item{claude_md_root}{\code{NULL} (default) or a directory: project-level
+\code{CLAUDE.md} / \code{AGENTS.md} files are looked for from \code{cwd} up to this
+directory, not above it (see \code{\link[=load_settings]{load_settings()}}). A host whose per-user
+workspace sits inside its own repository passes \code{cwd}, so the repository's
+developer instructions do not reach the app's agent.}
 }
 \value{
 Object of class \code{CodeagentClient} with \verb{$chat}, \verb{$settings}, and
