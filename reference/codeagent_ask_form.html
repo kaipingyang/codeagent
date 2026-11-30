@@ -112,7 +112,11 @@ answer. Forms queue with the session's other questions and approvals.</p>
 <code>default</code>, <code>required</code> and <code>help</code> – the <code>AskUserForm</code> field spec. A
 <code>grouping</code> field takes <code>choices</code> (e.g. treatment arms) and an optional
 <code>default</code> such as <code>"Mono: a, b; Combo: c"</code>; its value is
-<code>list(group = choices)</code>.</p></dd>
+<code>list(group = choices)</code>. A <code>multiselect</code> field may take <code>tree</code>, its
+choices in groups: <code>list(group = choices)</code> or
+<code>list(group = list(subgroup = choices))</code> (a sub-group named <code>""</code> lists
+its choices without a heading); it is shown as collapsible groups with a
+check-all box each and a search box, and its value is the checked choices.</p></dd>
 
 
 <dt id="arg-submit-label">submit_label<a class="anchor" aria-label="anchor" href="#arg-submit-label"></a></dt>
