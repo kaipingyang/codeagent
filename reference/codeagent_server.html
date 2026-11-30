@@ -117,7 +117,8 @@ client the host built for this Shiny session. Pair it with
 <span>  themes <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  on_theme <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  form_widgets <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  prompt_wait <span class="op">=</span> <span class="fl">30</span></span>
+<span>  prompt_wait <span class="op">=</span> <span class="fl">30</span>,</span>
+<span>  on_turn_end <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -243,6 +244,17 @@ checkbox, date (grouping is always drawn by codeagent).</p></dd>
 <dt id="arg-prompt-wait">prompt_wait<a class="anchor" aria-label="anchor" href="#arg-prompt-wait"></a></dt>
 <dd><p>Seconds a promise returned by <code>on_user_prompt</code> is waited
 for (default 30).</p></dd>
+
+
+<dt id="arg-on-turn-end">on_turn_end<a class="anchor" aria-label="anchor" href="#arg-on-turn-end"></a></dt>
+<dd><p>Optional <code>function(info)</code> called when a turn has
+finished, to offer the user next steps. <code>info</code> is a list: <code>prompt</code> (what
+the user typed), <code>text</code> (the reply's text) and <code>tools</code> (one list per tool
+call of the turn: <code>name</code>, <code>arguments</code>, <code>value</code>, <code>error</code> (logical),
+<code>extra</code>). Return <code>NULL</code> for nothing, or a character vector of up to 4
+suggestions – each value is the message sent when the user clicks it, its
+name (optional) the button's label. They are shown as buttons under the
+reply (shinychat suggestions); they are not sent to the model.</p></dd>
 
 </dl></div>
     <div class="section level2">
