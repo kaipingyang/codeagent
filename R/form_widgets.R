@@ -185,6 +185,8 @@ NULL
   label <- if (isTRUE(field$required)) paste0(field$label, " *") else field$label
   input <- if (identical(field$type, "grouping")) {
     .grouping_ui(id, label, field$choices, field$default)
+  } else if (identical(field$type, "multiselect") && length(field$tree)) {
+    .tree_select_ui(id, label, field$tree, .form_default_value(field))
   } else {
     w <- widgets[[field$type]] %||% .form_preset_native()[[field$type]]
     w(id, label, .form_default_value(field), field$choices, field)
@@ -221,3 +223,34 @@ NULL
 # A refused submit, shown in the form by inst/www/interaction.js.
 .send_form_feedback <- function(session, msg)
   tryCatch(session$sendCustomMessage("ca_form_feedback", msg), error = function(e) NULL)
+
+# A multiselect with `tree`: groups (two levels) of checkboxes, each group with
+# a check-all box and its count, collapsible, and a search box. The checked
+# choices go to input `id` (inst/www/interaction.js).
+.tree_select_ui <- function(id, label, tree, value = character()) {
+  tags <- htmltools::tags
+  opt <- function(ch) tags$label(class = "ca-tree-opt",
+    tags$input(type = "checkbox", value = ch, checked = if (ch %in% value) NA), tags$span(ch))
+  head <- function(text, n) tags$label(class = "ca-tree-head",
+    tags$input(type = "checkbox", class = "ca-tree-all", `aria-label` = paste("All of", text)),
+    tags$span(class = "ca-tree-label", text), tags$span(class = "ca-tree-n", n))
+  tags$div(class = "ca-tree mb-2", `data-input` = id,
+    tags$label(class = "form-label", label),
+    tags$div(class = "ca-tree-bar",
+      tags$input(type = "search", class = "form-control form-control-sm ca-tree-search", placeholder = "Search",
+                 `aria-label` = paste("Search", label)),
+      tags$span(class = "ca-tree-count small text-muted")),
+    tags$div(class = "ca-tree-body", lapply(tree, function(l1) {
+      items1 <- unlist(lapply(l1$groups, `[[`, "items"))
+      open <- any(items1 %in% value)
+      tags$div(class = paste("ca-tree-grp ca-tree-l1", if (open) "is-open"),
+        tags$div(class = "ca-tree-row",
+          tags$button(type = "button", class = "ca-tree-tog", `aria-expanded` = if (open) "true" else "false",
+                      `aria-label` = paste("Show", l1$label)),
+          head(l1$label, length(items1))),
+        tags$div(class = "ca-tree-kids", lapply(l1$groups, function(l2)
+          if (is.na(l2$label)) tags$div(class = "ca-tree-items", lapply(l2$items, opt))
+          else tags$div(class = "ca-tree-grp ca-tree-l2", head(l2$label, length(l2$items)),
+                        tags$div(class = "ca-tree-items", lapply(l2$items, opt))))))
+    })))
+}

@@ -192,6 +192,7 @@
   // A newly shown card: set up its pages and take focus, so the keys work.
   function init(root) {
     grpInit(root);
+    treeInit(root);
     (root.querySelectorAll ? root : document).querySelectorAll(".ca-q-card:not([data-page])").forEach(function (card) {
       card.setAttribute("data-page", "1");
       sync(card);
@@ -260,6 +261,67 @@
   // one drop-down open at a time; a click outside closes it
   document.addEventListener("click", function (e) {
     document.querySelectorAll(".ca-grp-pick[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });
+  });
+
+  // ---- Tree multiselect (AskUserForm multiselect with `tree`) -----------------
+  // Groups (two levels) of checkboxes; a group's box checks / clears its visible
+  // choices and shows all / some / none; the search box filters. The checked
+  // choices go to input <data-input> as an array.
+  function treeHead(g) { return g.querySelector(":scope > .ca-tree-row > .ca-tree-head") || g.querySelector(":scope > .ca-tree-head"); }
+  function treeSync(t) {
+    var v = [];
+    t.querySelectorAll(".ca-tree-opt input:checked").forEach(function (c) { v.push(c.value); });
+    t.querySelectorAll(".ca-tree-grp").forEach(function (g) {
+      var cs = g.querySelectorAll(".ca-tree-opt input"), n = 0;
+      cs.forEach(function (c) { if (c.checked) n++; });
+      var h = treeHead(g); if (!h) return;
+      var all = h.querySelector(".ca-tree-all");
+      all.checked = n > 0 && n === cs.length; all.indeterminate = n > 0 && n < cs.length;
+      h.querySelector(".ca-tree-n").textContent = n ? n + "/" + cs.length : String(cs.length);
+    });
+    var cnt = t.querySelector(".ca-tree-count"); if (cnt) cnt.textContent = v.length + " selected";
+    if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue(t.getAttribute("data-input"), v, { priority: "event" });
+  }
+  function treeFilter(t, q) {
+    q = (q || "").trim().toLowerCase();
+    t.querySelectorAll(".ca-tree-opt").forEach(function (o) { o.hidden = !!q && o.textContent.toLowerCase().indexOf(q) < 0; });
+    t.querySelectorAll(".ca-tree-l2").forEach(function (g) {
+      if (q && treeHead(g).textContent.toLowerCase().indexOf(q) >= 0) g.querySelectorAll(".ca-tree-opt").forEach(function (o) { o.hidden = false; });
+      g.hidden = !!q && !g.querySelector(".ca-tree-opt:not([hidden])");
+    });
+    t.querySelectorAll(".ca-tree-l1").forEach(function (g) {
+      if (q && treeHead(g).textContent.toLowerCase().indexOf(q) >= 0) {
+        g.querySelectorAll(".ca-tree-opt, .ca-tree-l2").forEach(function (o) { o.hidden = false; });
+      }
+      var vis = !!g.querySelector(".ca-tree-opt:not([hidden])");
+      g.hidden = !!q && !vis;
+      if (q) g.classList.toggle("is-open", vis);
+    });
+  }
+  function treeInit(root) {
+    (root.querySelectorAll ? root : document).querySelectorAll(".ca-tree:not([data-ready])").forEach(function (t) {
+      t.setAttribute("data-ready", "true");
+      treeSync(t);
+    });
+  }
+  document.addEventListener("change", function (e) {
+    var t = e.target.closest && e.target.closest(".ca-tree"); if (!t) return;
+    if (e.target.classList.contains("ca-tree-all")) {
+      var on = e.target.checked;
+      e.target.closest(".ca-tree-grp").querySelectorAll(".ca-tree-opt:not([hidden]) input").forEach(function (c) { c.checked = on; });
+    }
+    treeSync(t);
+  });
+  document.addEventListener("input", function (e) {
+    if (e.target.classList && e.target.classList.contains("ca-tree-search")) treeFilter(e.target.closest(".ca-tree"), e.target.value);
+  });
+  document.addEventListener("keydown", function (e) {   // Enter in the search box does not submit the form
+    if (e.key === "Enter" && e.target.classList && e.target.classList.contains("ca-tree-search")) e.preventDefault();
+  });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".ca-tree-tog"); if (!b) return;
+    var g = b.closest(".ca-tree-l1"); g.classList.toggle("is-open");
+    b.setAttribute("aria-expanded", g.classList.contains("is-open") ? "true" : "false");
   });
 
   // ---- Seat: the card floats right above the composer -------------------------
