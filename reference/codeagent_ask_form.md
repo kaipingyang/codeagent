@@ -31,12 +31,13 @@ codeagent_ask_form(
   `required` and `help` – the `AskUserForm` field spec. A `grouping`
   field takes `choices` (e.g. treatment arms) and an optional `default`
   such as `"Mono: a, b; Combo: c"`; its value is
-  `list(group = choices)`. A `multiselect` field may take `tree`, its
-  choices in groups: `list(group = choices)` or
-  `list(group = list(subgroup = choices))` (a sub-group named `""` lists
-  its choices without a heading); it is shown as collapsible groups with
-  a check-all box each and a search box, and its value is the checked
-  choices.
+  `list(group = choices)`; its optional `presets` (named, label = such a
+  default text) are buttons that fill the rows with a ready-made split.
+  A `multiselect` field may take `tree`, its choices in groups:
+  `list(group = choices)` or `list(group = list(subgroup = choices))` (a
+  sub-group named `""` lists its choices without a heading); it is shown
+  as collapsible groups with a check-all box each and a search box, and
+  its value is the checked choices.
 
 - submit_label:
 
