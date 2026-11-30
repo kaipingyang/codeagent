@@ -2,6 +2,10 @@
 
 ## codeagent (development version)
 
+- Tree multiselect: groups open and close with a boxed + / - instead of
+  a small triangle; long group names wrap instead of scrolling the list
+  sideways.
+
 - AskUserForm /
   [`codeagent_ask_form()`](https://kaipingyang.github.io/codeagent/reference/codeagent_ask_form.md):
   a `grouping` field takes `presets`, ready-made splits as
