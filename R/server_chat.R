@@ -322,6 +322,10 @@ server_chat <- function(input, output, session, chat, settings,
       if (!is.null(finalized) && !is.null(hooks)) tryCatch(
         hooks$run_assistant_message(finalized$text), error = function(e) NULL)
 
+      # The host's next-step suggestions, as buttons under the reply
+      if (is.function(settings$host_turn_end)) .host_turn_end(settings$host_turn_end, chat, round_start, text_part,
+                                                               finalized$text %||% "", session)
+
       n_tokens <- token_count_with_estimation(chat, allow_network = FALSE)
       model_limit <- settings$model_limit %||% 200000L
       # Context-left indicator: computed in a plain helper because coro::async

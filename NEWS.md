@@ -1,5 +1,13 @@
 # codeagent (development version)
 
+* `codeagent_server(on_turn_end =)`: after each turn the host gets what the
+  turn did (`prompt`, `text`, and every tool call with its arguments, value,
+  error flag and `extra`) and can return up to 4 next-step suggestions. They
+  are shown as buttons under the reply (shinychat suggestions: a click sends
+  the text as the user's message) and are not sent to the model. Use it so a
+  user who asked something short or got a result without a table sees what to
+  do next.
+
 * The system prompt is the same for every user and session with the same
   instructions, so the provider's prompt cache can share it (and the tool
   definitions after it): it no longer names the working directory (the

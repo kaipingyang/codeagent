@@ -236,6 +236,14 @@ codeagent_mode_ui <- function(modes = c("Ask before changes" = "default",
 #'   context; to block the turn, return the block list directly.
 #' @param prompt_wait Seconds a promise returned by `on_user_prompt` is waited
 #'   for (default 30).
+#' @param on_turn_end Optional `function(info)` called when a turn has
+#'   finished, to offer the user next steps. `info` is a list: `prompt` (what
+#'   the user typed), `text` (the reply's text) and `tools` (one list per tool
+#'   call of the turn: `name`, `arguments`, `value`, `error` (logical),
+#'   `extra`). Return `NULL` for nothing, or a character vector of up to 4
+#'   suggestions -- each value is the message sent when the user clicks it, its
+#'   name (optional) the button's label. They are shown as buttons under the
+#'   reply (shinychat suggestions); they are not sent to the model.
 #' @param workspace `NULL` (no workspace tabs) or [workspace_options()]: place
 #'   [codeagent_workspace_ui()] in the page. Each opened tool result, file or
 #'   host content gets its own tab; open tabs with the returned `ws`. Without an
@@ -273,7 +281,7 @@ codeagent_server <- function(input, output, session, client, tools = list(),
                              modes = NULL, on_restore = NULL,
                              on_tool_open = NULL, on_user_prompt = NULL, workspace = NULL,
                              sessions = FALSE, themes = NULL, on_theme = NULL,
-                             form_widgets = NULL, prompt_wait = 30) {
+                             form_widgets = NULL, prompt_wait = 30, on_turn_end = NULL) {
   .form_widgets_resolve(form_widgets)   # fail early on a bad spec
   if (!is.numeric(prompt_wait) || length(prompt_wait) != 1L || is.na(prompt_wait) || prompt_wait < 0)
     stop("`prompt_wait` must be a non-negative number of seconds.", call. = FALSE)
@@ -289,6 +297,8 @@ codeagent_server <- function(input, output, session, client, tools = list(),
     stop("`on_theme` must be NULL or a function(name).", call. = FALSE)
   if (!is.null(on_restore) && !is.function(on_restore))
     stop("`on_restore` must be NULL or a function(chat).", call. = FALSE)
+  if (!is.null(on_turn_end) && !is.function(on_turn_end))
+    stop("`on_turn_end` must be NULL or a function(info).", call. = FALSE)
   if (!is.null(on_tool_open) && !is.function(on_tool_open))
     stop("`on_tool_open` must be NULL or a function(result).", call. = FALSE)
   if (!is.null(workspace) && !inherits(workspace, "codeagent_workspace_options"))
@@ -324,7 +334,7 @@ codeagent_server <- function(input, output, session, client, tools = list(),
     canvas = canvas, canvas_explicit = !is.null(canvas), per_session = TRUE,
     tools_ready = FALSE, host_tools = tools, tool_meta = tool_meta,
     settings_overrides = list(form_widgets = form_widgets, host_prompt_pending = host_pending,
-                              host_prompt_wait = prompt_wait))
+                              host_prompt_wait = prompt_wait, host_turn_end = on_turn_end))
   # shinychat slash-command typeahead for skills and local commands ("/").
   server_slash(input, session, cwd = core$settings$cwd %||% getwd(),
                stream_task = core$stream_task, chat = client$chat,
