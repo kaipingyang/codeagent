@@ -87,7 +87,7 @@ NULL
 # one group: once a row takes it, the others show it as taken and cannot pick
 # it (interaction.js), and .grouping_rows_value() keeps the first row's claim.
 # The rows go to the server as JSON in input `id`.
-.grouping_ui <- function(id, label, choices, def) {
+.grouping_ui <- function(id, label, choices, def, presets = NULL) {
   rows <- .grouping_rows_preset(def, choices)
   pick <- function(items) htmltools::tags$details(class = "ca-grp-pick",
     htmltools::tags$summary(class = "form-select form-select-sm ca-grp-summary"),
@@ -102,8 +102,20 @@ NULL
     pick(items),
     htmltools::tags$button(type = "button", class = "btn btn-sm btn-link ca-grp-remove",
                            `aria-label` = "Remove group", htmltools::HTML("&times;")))
+  # ready-made splits: a click fills the rows (interaction.js)
+  preset_bar <- if (length(presets)) htmltools::tags$div(class = "ca-grp-presets", role = "group",
+    `aria-label` = "Start from a preset",
+    htmltools::tags$span(class = "ca-grp-presets-label", "Start from:"),
+    lapply(names(presets), function(nm) {
+      pr <- .grouping_rows_preset(presets[[nm]], choices)
+      htmltools::tags$button(type = "button",
+        class = paste("btn btn-sm btn-outline-primary ca-grp-preset", if (identical(presets[[nm]], def)) "active"),
+        `data-rows` = as.character(jsonlite::toJSON(lapply(pr, function(r) list(name = r$name, items = I(r$items))), auto_unbox = TRUE)),
+        nm)
+    }))
   htmltools::tags$div(class = "ca-grouping mb-2", `data-input` = id,
     htmltools::tags$label(class = "form-label", label),
+    preset_bar,
     htmltools::tags$div(class = "ca-grp-rows", lapply(rows, function(r) row(r$name, r$items))),
     htmltools::tags$template(class = "ca-grp-template", row("", character())),
     htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-secondary ca-grp-add", "+ Add group"),

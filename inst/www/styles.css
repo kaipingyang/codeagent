@@ -736,3 +736,8 @@ shiny-chat-container span.ca-suggestion:hover, shiny-chat-container span.ca-sugg
 .ca-tree-opt { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; cursor: pointer; line-height: 1.6; }
 .ca-tree-opt[hidden], .ca-tree-grp[hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .ca-tree-tog::before { transition: none; } }
+
+/* Grouping presets: ready-made splits above the rows */
+.ca-grp-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.ca-grp-presets-label { font-size: .8rem; color: var(--bs-secondary-color, #6c757d); }
+.ca-grp-presets .ca-grp-preset { font-size: .8rem; padding: 1px 10px; border-radius: 999px; }

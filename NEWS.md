@@ -1,5 +1,11 @@
 # codeagent (development version)
 
+* AskUserForm / `codeagent_ask_form()`: a `grouping` field takes `presets`,
+  ready-made splits as `list(label = "Group: choice, choice; Group: choice")`.
+  They are buttons above the rows ("Start from: ..."); a click fills the rows
+  with that split, which the user can still change. The default's button is
+  highlighted.
+
 * AskUserForm / `codeagent_ask_form()`: a `multiselect` field takes `tree`,
   its choices in groups of one or two levels. It is shown as collapsible
   groups, each with a check-all box (all / some / none) and a count, and a

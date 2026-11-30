@@ -226,6 +226,16 @@ register_ask_user_form_tool <- function(chat, ask_form_fn = NULL, async = FALSE)
     if (identical(width, "half")) width <- "auto"     # an earlier hint: the layout does it now
     if (!width %in% c("auto", "full"))
       return(sprintf("Field `%s`: `width` must be \"auto\" or \"full\".", name))
+    # a grouping's ready-made splits: list(label = "Name: a, b; Name: c")
+    presets <- f$presets
+    if (!is.null(presets) && length(presets)) {
+      if (!identical(type, "grouping")) return(sprintf("Field `%s`: `presets` are for type \"grouping\".", name))
+      pn <- names(presets)
+      presets <- as.character(unlist(presets, use.names = FALSE))
+      if (is.null(pn) || length(pn) != length(presets) || any(is.na(pn) | !nzchar(pn)))
+        return(sprintf("Field `%s`: `presets` must be named (label = \"Group: choice, choice; Group: choice\").", name))
+      presets <- stats::setNames(presets, pn)
+    } else presets <- NULL
     pattern <- as.character(.form_scalar(f$pattern, ""))
     if (nzchar(pattern)) {
       bad <- .form_pattern_problem(pattern)
@@ -247,7 +257,8 @@ register_ask_user_form_tool <- function(chat, ask_form_fn = NULL, async = FALSE)
       pattern_hint = as.character(.form_scalar(f$pattern_hint, "")),
       section = trimws(as.character(.form_scalar(f$section, ""))),
       width = width,
-      tree = tree
+      tree = tree,
+      presets = presets
     )
   }
   names_ <- vapply(out, `[[`, character(1L), "name")
