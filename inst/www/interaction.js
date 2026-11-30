@@ -246,6 +246,21 @@
   document.addEventListener("input", function (e) { var g = e.target.closest && e.target.closest(".ca-grouping"); if (g && e.target.classList.contains("ca-grp-name")) grpSync(g); });
   document.addEventListener("click", function (e) {
     var g = e.target.closest && e.target.closest(".ca-grouping"); if (!g) return;
+    var pre = e.target.closest(".ca-grp-preset");
+    if (pre) {   // a ready-made split replaces the rows
+      var spec = []; try { spec = JSON.parse(pre.getAttribute("data-rows") || "[]"); } catch (err) {}
+      var box = g.querySelector(".ca-grp-rows"), tpl = g.querySelector(".ca-grp-template");
+      box.innerHTML = "";
+      (spec.length ? spec : [{ name: "Group 1", items: [] }]).forEach(function (r) {
+        var row = tpl.content.firstElementChild.cloneNode(true);
+        row.querySelector(".ca-grp-name").value = r.name || "";
+        row.querySelectorAll(".ca-grp-opt input").forEach(function (c) { c.checked = (r.items || []).indexOf(c.value) >= 0; });
+        box.appendChild(row);
+      });
+      g.querySelectorAll(".ca-grp-preset").forEach(function (b) { b.classList.toggle("active", b === pre); });
+      grpSync(g);
+      return;
+    }
     if (e.target.closest(".ca-grp-add")) {
       var t = g.querySelector(".ca-grp-template"), rows = g.querySelector(".ca-grp-rows");
       var row = t.content.firstElementChild.cloneNode(true);

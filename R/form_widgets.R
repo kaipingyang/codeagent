@@ -184,7 +184,7 @@ NULL
   id <- .form_input_id(i)
   label <- if (isTRUE(field$required)) paste0(field$label, " *") else field$label
   input <- if (identical(field$type, "grouping")) {
-    .grouping_ui(id, label, field$choices, field$default)
+    .grouping_ui(id, label, field$choices, field$default, field$presets)
   } else if (identical(field$type, "multiselect") && length(field$tree)) {
     .tree_select_ui(id, label, field$tree, .form_default_value(field))
   } else {

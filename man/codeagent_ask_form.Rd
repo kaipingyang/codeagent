@@ -20,7 +20,9 @@ codeagent_ask_form(
 \code{default}, \code{required} and \code{help} -- the \code{AskUserForm} field spec. A
 \code{grouping} field takes \code{choices} (e.g. treatment arms) and an optional
 \code{default} such as \code{"Mono: a, b; Combo: c"}; its value is
-\code{list(group = choices)}. A \code{multiselect} field may take \code{tree}, its
+\code{list(group = choices)}; its optional \code{presets} (named, label = such a
+default text) are buttons that fill the rows with a ready-made split. A
+\code{multiselect} field may take \code{tree}, its
 choices in groups: \code{list(group = choices)} or
 \code{list(group = list(subgroup = choices))} (a sub-group named \code{""} lists
 its choices without a heading); it is shown as collapsible groups with a
