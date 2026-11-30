@@ -23,7 +23,8 @@ codeagent_server(
   themes = NULL,
   on_theme = NULL,
   form_widgets = NULL,
-  prompt_wait = 30
+  prompt_wait = 30,
+  on_turn_end = NULL
 )
 }
 \arguments{
@@ -112,6 +113,15 @@ checkbox, date (grouping is always drawn by codeagent).}
 
 \item{prompt_wait}{Seconds a promise returned by \code{on_user_prompt} is waited
 for (default 30).}
+
+\item{on_turn_end}{Optional \verb{function(info)} called when a turn has
+finished, to offer the user next steps. \code{info} is a list: \code{prompt} (what
+the user typed), \code{text} (the reply's text) and \code{tools} (one list per tool
+call of the turn: \code{name}, \code{arguments}, \code{value}, \code{error} (logical),
+\code{extra}). Return \code{NULL} for nothing, or a character vector of up to 4
+suggestions -- each value is the message sent when the user clicks it, its
+name (optional) the button's label. They are shown as buttons under the
+reply (shinychat suggestions); they are not sent to the model.}
 }
 \value{
 Invisibly, a list with \code{state} (the session \code{reactiveValues}),
