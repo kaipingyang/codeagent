@@ -1,5 +1,11 @@
 # codeagent (development version)
 
+* AskUserForm / `codeagent_ask_form()`: a `multiselect` field takes `tree`,
+  its choices in groups of one or two levels. It is shown as collapsible
+  groups, each with a check-all box (all / some / none) and a count, and a
+  search box over choices and group names. For long lists such as a study's
+  73 TFLs grouped by report section.
+
 * `codeagent_server(on_turn_end =)`: after each turn the host gets what the
   turn did (`prompt`, `text`, and every tool call with its arguments, value,
   error flag and `extra`) and can return up to 4 next-step suggestions. They

@@ -161,6 +161,25 @@ register_ask_user_form_tool <- function(chat, ask_form_fn = NULL, async = FALSE)
   x[1L]
 }
 
+# A multiselect's `tree`: list(group = choices) or list(group = list(sub = choices)),
+# as list(list(label, groups = list(list(label, items)))) -- a group without
+# sub-groups, or a sub-group named "", has label NA (choices without a heading). NULL = none, NA = malformed.
+.form_tree <- function(x) {
+  if (is.null(x) || !length(x)) return(NULL)
+  if (!is.list(x) || is.null(names(x)) || any(is.na(names(x)) | !nzchar(names(x)))) return(NA)
+  lapply(names(x), function(n1) {
+    v <- x[[n1]]
+    if (is.list(v) && !is.null(names(v)))
+      # a sub-group named "" holds choices listed without a sub-group heading
+      list(label = n1, groups = lapply(seq_along(v), function(j)
+        list(label = if (nzchar(names(v)[j])) names(v)[j] else NA_character_,
+             items = as.character(unlist(v[[j]], use.names = FALSE)))))
+    else list(label = n1, groups = list(list(label = NA_character_, items = as.character(unlist(v, use.names = FALSE)))))
+  })
+}
+.form_tree_leaves <- function(tree)
+  unique(unlist(lapply(tree, function(l1) lapply(l1$groups, `[[`, "items")), use.names = FALSE))
+
 # Normalise the model-supplied fields into a list of complete field specs, or
 # return a character error message the model can act on. PURE.
 .form_validate_fields <- function(fields) {
@@ -180,6 +199,15 @@ register_ask_user_form_tool <- function(chat, ask_form_fn = NULL, async = FALSE)
                      paste(.FORM_FIELD_TYPES, collapse = ", ")))
     choices <- as.character(unlist(f$choices %||% character(0), use.names = FALSE))
     choices <- choices[!is.na(choices)]
+    # a multiselect's choices in groups (two levels): shown as a tree
+    tree <- .form_tree(f$tree)
+    if (identical(tree, NA)) return(sprintf("Field `%s`: `tree` must be a named list (group -> choices, or group -> named list of sub-groups -> choices).", name))
+    if (!is.null(tree)) {
+      if (!identical(type, "multiselect")) return(sprintf("Field `%s`: `tree` is for type \"multiselect\".", name))
+      leaves <- .form_tree_leaves(tree)
+      if (!length(choices)) choices <- leaves
+      if (!all(leaves %in% choices)) return(sprintf("Field `%s`: every choice in `tree` must be in `choices`.", name))
+    }
     if (type %in% c("select", "multiselect", "grouping") && !length(choices))
       return(sprintf("Field `%s`: type \"%s\" needs `choices`.", name, type))
     default <- unlist(f$default, use.names = FALSE)
@@ -218,7 +246,8 @@ register_ask_user_form_tool <- function(chat, ask_form_fn = NULL, async = FALSE)
       pattern = if (type %in% c("text", "textarea")) pattern else "",
       pattern_hint = as.character(.form_scalar(f$pattern_hint, "")),
       section = trimws(as.character(.form_scalar(f$section, ""))),
-      width = width
+      width = width,
+      tree = tree
     )
   }
   names_ <- vapply(out, `[[`, character(1L), "name")
