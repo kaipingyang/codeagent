@@ -1,5 +1,8 @@
 # codeagent (development version)
 
+* Tree multiselect: groups open and close with a boxed + / - instead of a small
+  triangle; long group names wrap instead of scrolling the list sideways.
+
 * AskUserForm / `codeagent_ask_form()`: a `grouping` field takes `presets`,
   ready-made splits as `list(label = "Group: choice, choice; Group: choice")`.
   They are buttons above the rows ("Start from: ..."); a click fills the rows
