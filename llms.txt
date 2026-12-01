@@ -823,7 +823,11 @@ model and may add context to it or block it (the host side of the
 `UserPromptSubmit` hook). When the context is still being prepared it
 may return a promise of the text instead: the first model request waits
 for it at most `prompt_wait` seconds (default 30) and goes on without it
-after that. A promise can only add context, not block the turn.
+after that. A promise can only add context, not block the turn. With
+`context_first = TRUE` that context goes before the date/time reminder
+and the user’s text, so a context that is the same in every conversation
+(what the project contains) is cached by the provider across
+conversations.
 
 `AskUserQuestion` asks one question (`question`, optional `choices`) or,
 like Claude Code’s public tool, 1-4 questions at once (`questions`: each

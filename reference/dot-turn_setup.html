@@ -88,7 +88,8 @@
 <span>  compaction_ctrl <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  resource_state <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  session_id <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  additional_context <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  additional_context <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  context_first <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -131,6 +132,11 @@ appends the new turns.</p></dd>
 <dd><p>Character or NULL. Context a UserPromptSubmit
 hook added (see <code>.run_user_prompt_submit()</code>); appended after the
 system-reminder, as <code><a href="agent_loop.html">agent_loop()</a></code> does.</p></dd>
+
+
+<dt id="arg-context-first">context_first<a class="anchor" aria-label="anchor" href="#arg-context-first"></a></dt>
+<dd><p>Logical. Put <code>additional_context</code> and the reminder
+before the user's text (see <code>.inject_turn_context()</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">
