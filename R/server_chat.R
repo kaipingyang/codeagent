@@ -218,7 +218,8 @@ server_chat <- function(input, output, session, chat, settings,
     iter <- shiny::isolate(state$iteration %||% 1L)
     actual_input <- .turn_setup(chat, actual_input, iter, cwd, ctrl, rs,
                                 session_id = shiny::isolate(state$session_id),
-                                additional_context = ups$additional_context)
+                                additional_context = ups$additional_context,
+                                context_first = isTRUE(settings$host_context_first))
     # Turns before this round (after any compaction above): what the round adds
     # is appended to the history's presentation record (history_shinychat.R).
     round_start <- length(tryCatch(chat$get_turns(), error = function(e) list()))

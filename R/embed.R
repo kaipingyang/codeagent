@@ -236,6 +236,14 @@ codeagent_mode_ui <- function(modes = c("Ask before changes" = "default",
 #'   context; to block the turn, return the block list directly.
 #' @param prompt_wait Seconds a promise returned by `on_user_prompt` is waited
 #'   for (default 30).
+#' @param context_first Logical. `FALSE` (default): the model gets the user's
+#'   text, then the per-turn system-reminder (date and time, ...), then the
+#'   context `on_user_prompt` added. `TRUE`: the context first, then the
+#'   reminder, then the user's text. Use it when the context is the same in
+#'   every conversation (e.g. what a project contains): it then becomes part
+#'   of the prompt prefix the provider caches across conversations, which the
+#'   user's words and the minute-stamped reminder in front of it prevent.
+#'   What the user sees, titles and the history are the same either way.
 #' @param on_turn_end Optional `function(info)` called when a turn has
 #'   finished, to offer the user next steps. `info` is a list: `prompt` (what
 #'   the user typed), `text` (the reply's text) and `tools` (one list per tool
@@ -281,10 +289,13 @@ codeagent_server <- function(input, output, session, client, tools = list(),
                              modes = NULL, on_restore = NULL,
                              on_tool_open = NULL, on_user_prompt = NULL, workspace = NULL,
                              sessions = FALSE, themes = NULL, on_theme = NULL,
-                             form_widgets = NULL, prompt_wait = 30, on_turn_end = NULL) {
+                             form_widgets = NULL, prompt_wait = 30, on_turn_end = NULL,
+                             context_first = FALSE) {
   .form_widgets_resolve(form_widgets)   # fail early on a bad spec
   if (!is.numeric(prompt_wait) || length(prompt_wait) != 1L || is.na(prompt_wait) || prompt_wait < 0)
     stop("`prompt_wait` must be a non-negative number of seconds.", call. = FALSE)
+  if (!is.logical(context_first) || length(context_first) != 1L || is.na(context_first))
+    stop("`context_first` must be TRUE or FALSE.", call. = FALSE)
   if (!inherits(client, "CodeagentClient"))
     stop("`client` must be a CodeagentClient (see codeagent_client()).", call. = FALSE)
   if (!is.null(canvas) && !inherits(canvas, "codeagent_canvas_options"))
@@ -334,7 +345,8 @@ codeagent_server <- function(input, output, session, client, tools = list(),
     canvas = canvas, canvas_explicit = !is.null(canvas), per_session = TRUE,
     tools_ready = FALSE, host_tools = tools, tool_meta = tool_meta,
     settings_overrides = list(form_widgets = form_widgets, host_prompt_pending = host_pending,
-                              host_prompt_wait = prompt_wait, host_turn_end = on_turn_end))
+                              host_prompt_wait = prompt_wait, host_turn_end = on_turn_end,
+                              host_context_first = context_first))
   # shinychat slash-command typeahead for skills and local commands ("/").
   server_slash(input, session, cwd = core$settings$cwd %||% getwd(),
                stream_task = core$stream_task, chat = client$chat,

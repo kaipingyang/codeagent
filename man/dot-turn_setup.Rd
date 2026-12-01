@@ -12,7 +12,8 @@
   compaction_ctrl = NULL,
   resource_state = NULL,
   session_id = NULL,
-  additional_context = NULL
+  additional_context = NULL,
+  context_first = FALSE
 )
 }
 \arguments{
@@ -36,6 +37,9 @@ appends the new turns.}
 \item{additional_context}{Character or NULL. Context a UserPromptSubmit
 hook added (see \code{.run_user_prompt_submit()}); appended after the
 system-reminder, as \code{\link[=agent_loop]{agent_loop()}} does.}
+
+\item{context_first}{Logical. Put \code{additional_context} and the reminder
+before the user's text (see \code{.inject_turn_context()}).}
 }
 \value{
 \code{input} with system-reminder injected (same type as input).
