@@ -37,7 +37,8 @@ codeagent_server(
   on_theme = NULL,
   form_widgets = NULL,
   prompt_wait = 30,
-  on_turn_end = NULL
+  on_turn_end = NULL,
+  context_first = FALSE
 )
 ```
 
@@ -191,6 +192,17 @@ codeagent_server(
   its name (optional) the button's label. They are shown as buttons
   under the reply (shinychat suggestions); they are not sent to the
   model.
+
+- context_first:
+
+  Logical. `FALSE` (default): the model gets the user's text, then the
+  per-turn system-reminder (date and time, ...), then the context
+  `on_user_prompt` added. `TRUE`: the context first, then the reminder,
+  then the user's text. Use it when the context is the same in every
+  conversation (e.g. what a project contains): it then becomes part of
+  the prompt prefix the provider caches across conversations, which the
+  user's words and the minute-stamped reminder in front of it prevent.
+  What the user sees, titles and the history are the same either way.
 
 ## Value
 

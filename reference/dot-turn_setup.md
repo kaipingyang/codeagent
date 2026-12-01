@@ -14,7 +14,8 @@ injection.
   compaction_ctrl = NULL,
   resource_state = NULL,
   session_id = NULL,
-  additional_context = NULL
+  additional_context = NULL,
+  context_first = FALSE
 )
 ```
 
@@ -58,6 +59,11 @@ injection.
   `.run_user_prompt_submit()`); appended after the system-reminder, as
   [`agent_loop()`](https://kaipingyang.github.io/codeagent/reference/agent_loop.md)
   does.
+
+- context_first:
+
+  Logical. Put `additional_context` and the reminder before the user's
+  text (see `.inject_turn_context()`).
 
 ## Value
 

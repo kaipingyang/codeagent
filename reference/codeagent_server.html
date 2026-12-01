@@ -118,7 +118,8 @@ client the host built for this Shiny session. Pair it with
 <span>  on_theme <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  form_widgets <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  prompt_wait <span class="op">=</span> <span class="fl">30</span>,</span>
-<span>  on_turn_end <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  on_turn_end <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  context_first <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -255,6 +256,17 @@ call of the turn: <code>name</code>, <code>arguments</code>, <code>value</code>,
 suggestions – each value is the message sent when the user clicks it, its
 name (optional) the button's label. They are shown as buttons under the
 reply (shinychat suggestions); they are not sent to the model.</p></dd>
+
+
+<dt id="arg-context-first">context_first<a class="anchor" aria-label="anchor" href="#arg-context-first"></a></dt>
+<dd><p>Logical. <code>FALSE</code> (default): the model gets the user's
+text, then the per-turn system-reminder (date and time, ...), then the
+context <code>on_user_prompt</code> added. <code>TRUE</code>: the context first, then the
+reminder, then the user's text. Use it when the context is the same in
+every conversation (e.g. what a project contains): it then becomes part
+of the prompt prefix the provider caches across conversations, which the
+user's words and the minute-stamped reminder in front of it prevent.
+What the user sees, titles and the history are the same either way.</p></dd>
 
 </dl></div>
     <div class="section level2">
