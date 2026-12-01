@@ -15,15 +15,33 @@ NULL
 #   - character scalar (CLI / ink)
 #   - list (Shiny: text element + Content attachments)
 # Returns the same type as input, with the reminder appended to the text part.
-.inject_reminder_to_input <- function(input, reminder) {
+.inject_reminder_to_input <- function(input, reminder, before = FALSE) {
   if (!nzchar(reminder %||% "")) return(input)
-  if (is.character(input)) return(paste0(input, "\n\n", reminder))
+  join <- function(text) if (isTRUE(before)) paste0(reminder, "\n\n", text) else paste0(text, "\n\n", reminder)
+  if (is.character(input)) return(join(input))
   # list input: first element is the text string, rest are Content attachments
   if (is.list(input) && length(input) > 0L && is.character(input[[1L]])) {
-    input[[1L]] <- paste0(input[[1L]], "\n\n", reminder)
+    input[[1L]] <- join(input[[1L]])
     return(input)
   }
   input
+}
+
+# The user message with the system-reminder and a host's context. By default
+# the user's text comes first, then the reminder and the context. With
+# `context_first`, the context, then the reminder, then the user's text: a
+# host context that is the same in every conversation (what a project
+# contains) then extends the prompt prefix the provider caches across
+# conversations -- after the user's words and the minute-stamped reminder it
+# never could (LiveTFLAI 2026-12-01: a new conversation's first request had
+# ~8 k uncached tokens, ~5 k of them the same study context every time).
+.inject_turn_context <- function(input, reminder, context = NULL, context_first = FALSE) {
+  ctx <- paste(as.character(context %||% character()), collapse = "\n")
+  if (!isTRUE(context_first) || !nzchar(ctx))
+    return(.inject_reminder_to_input(input, .append_prompt_context(reminder, context)))
+  block <- .append_prompt_context("", ctx)
+  lead <- if (nzchar(reminder %||% "")) paste0(block, "\n\n", reminder) else block
+  .inject_reminder_to_input(input, lead, before = TRUE)
 }
 
 # ---------------------------------------------------------------------------
@@ -44,11 +62,14 @@ NULL
 #' @param additional_context Character or NULL. Context a UserPromptSubmit
 #'   hook added (see `.run_user_prompt_submit()`); appended after the
 #'   system-reminder, as [agent_loop()] does.
+#' @param context_first Logical. Put `additional_context` and the reminder
+#'   before the user's text (see `.inject_turn_context()`).
 #' @return `input` with system-reminder injected (same type as input).
 #' @keywords internal
 .turn_setup <- function(client, input, iteration = 1L, cwd = NULL,
                          compaction_ctrl = NULL, resource_state = NULL,
-                         session_id = NULL, additional_context = NULL) {
+                         session_id = NULL, additional_context = NULL,
+                         context_first = FALSE) {
   chat     <- if (inherits(client, "CodeagentClient")) client$chat else client
   settings <- if (inherits(client, "CodeagentClient")) client$settings else list()
   if (is.null(cwd)) cwd <- settings$cwd %||% getwd()
@@ -85,9 +106,7 @@ NULL
   reminder <- tryCatch(
     .build_system_reminder(settings, as.integer(iteration), cwd, query = text_part),
     error = function(e) "")
-  reminder <- .append_prompt_context(reminder, additional_context)
-
-  .inject_reminder_to_input(input, reminder)
+  .inject_turn_context(input, reminder, additional_context, context_first)
 }
 
 # ---------------------------------------------------------------------------

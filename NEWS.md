@@ -1,5 +1,12 @@
 # codeagent (development version)
 
+* `codeagent_server(context_first = TRUE)`: the context `on_user_prompt` adds
+  goes first in the user message, before the date/time reminder and the user's
+  text. A context that is the same in every conversation is then part of the
+  prefix the provider caches across conversations (LiveTFLAI: a new
+  conversation's first request had ~8 k uncached tokens, ~5 k of them the same
+  study context). Default unchanged.
+
 * Tree multiselect: groups open and close with a boxed + / - instead of a small
   triangle; long group names wrap instead of scrolling the list sideways.
 
