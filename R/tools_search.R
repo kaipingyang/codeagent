@@ -88,6 +88,170 @@ glob_tool <- function(cwd = getwd()) {
 }
 
 # ---------------------------------------------------------------------------
+# File walking for Grep / Glob without ripgrep
+# ---------------------------------------------------------------------------
+
+# Directory names (glob patterns) that Grep and recursive Glob skip at any depth
+# below the search root. Without this, a project with an renv library or a big
+# data folder is walked file by file: on a network file system that took minutes.
+.SEARCH_EXCLUSIONS_DEFAULT <- c(
+  ".git", ".hg", ".svn", ".Rproj.user", "*.Rcheck", "renv", "packrat",
+  "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache",
+  ".mypy_cache", ".ruff_cache", ".sass-cache", ".ipynb_checkpoints"
+)
+
+# Directories skipped by Grep and recursive Glob.
+# `options(codeagent.search_exclusions =)` replaces the list; include
+# "DEFAULT" in it to keep the built-in names and add your own, e.g.
+# c("DEFAULT", "test", "data"). Entries are directory-name glob patterns
+# matched at any depth below the search root (never the root itself).
+.search_exclusions <- function() {
+  opt <- getOption("codeagent.search_exclusions")
+  if (is.null(opt)) return(.SEARCH_EXCLUSIONS_DEFAULT)
+  opt <- as.character(opt)
+  if ("DEFAULT" %in% opt) {
+    i <- match("DEFAULT", opt)
+    opt <- c(opt[seq_len(i - 1L)], .SEARCH_EXCLUSIONS_DEFAULT, opt[-seq_len(i)])
+  }
+  unique(opt[nzchar(opt)])
+}
+
+# Which backend Grep uses: ripgrep, system grep (in parallel batches), or base R.
+# options(codeagent.grep_backend = "rg" | "grep" | "r") forces one (tests).
+.grep_backend <- function() {
+  forced <- getOption("codeagent.grep_backend")
+  if (!is.null(forced)) return(match.arg(forced, c("rg", "grep", "r")))
+  if (nzchar(Sys.which("rg"))) return("rg")
+  if (nzchar(Sys.which("grep")) && nzchar(Sys.which("find"))) return("grep")
+  "r"
+}
+
+# Does this grep accept -P (Perl regex, closest to ripgrep's syntax)? Cached.
+.grep_perl_ok <- local({
+  ok <- NULL
+  function() {
+    if (is.null(ok)) {
+      res <- tryCatch(
+        processx::run("grep", c("-P", "-q", "x", "--", "/dev/null"),
+                      error_on_status = FALSE, stdout = "|", stderr = "|"),
+        error = function(e) list(status = 2L))
+      ok <<- res$status %in% c(0L, 1L)
+    }
+    ok
+  }
+})
+
+# Files under `base`, skipping excluded directories and, like ripgrep and
+# list.files(), hidden files and directories below `base` (unless
+# options(codeagent.search_hidden = TRUE)). `glob` (no "/") filters by file
+# name; a glob with "/" filters by path relative to `base`. Uses `find` with
+# -prune when available, else a pruning walk in R. A file `base` is returned
+# as is.
+.search_files <- function(base, glob = NULL, exclusions = .search_exclusions()) {
+  if (!dir.exists(base)) return(if (file.exists(base)) base else character(0))
+  if (!isTRUE(getOption("codeagent.search_hidden", FALSE)))
+    exclusions <- unique(c(exclusions, ".*"))
+  name_glob <- !is.null(glob) && !grepl("/", glob, fixed = TRUE)
+  files <- NULL
+  if (nzchar(Sys.which("find")) &&
+      !identical(getOption("codeagent.grep_backend"), "r")) {
+    prune <- if (length(exclusions))
+      c("(", "-type", "d", "(",
+        as.vector(rbind("-o", "-name", exclusions))[-1L],
+        ")", "-prune", ")", "-o")
+    args <- c(base, "-mindepth", "1", prune, "-type", "f",
+              if (".*" %in% exclusions) c("!", "-name", ".*"),
+              if (name_glob) c("-name", glob), "-print")
+    files <- tryCatch({
+      out <- processx::run("find", args, error_on_status = FALSE,
+                           stdout = "|", stderr = "|")$stdout
+      f <- strsplit(out, "\n", fixed = TRUE)[[1L]]
+      f[nzchar(f)]
+    }, error = function(e) NULL)
+  }
+  if (is.null(files)) {
+    files <- .walk_files_r(base, exclusions)
+    if (".*" %in% exclusions) files <- files[!startsWith(basename(files), ".")]
+    if (name_glob) files <- files[grepl(utils::glob2rx(glob), basename(files))]
+  }
+  if (!is.null(glob) && !name_glob) {
+    rel <- substring(files, nchar(base) + 2L)
+    files <- files[grepl(utils::glob2rx(glob), rel)]
+  }
+  sort(files)
+}
+
+# Base-R walk that never descends into an excluded directory.
+.walk_files_r <- function(base, exclusions = .search_exclusions()) {
+  rx <- if (length(exclusions))
+    paste0("(", paste(utils::glob2rx(exclusions), collapse = ")|("), ")")
+  out <- character(0)
+  queue <- base
+  while (length(queue)) {
+    d <- queue[[1L]]
+    queue <- queue[-1L]
+    entries <- list.files(d, full.names = TRUE, all.files = TRUE, no.. = TRUE)
+    if (!length(entries)) next
+    is_dir <- dir.exists(entries)
+    keep_dir <- is_dir
+    if (!is.null(rx)) keep_dir <- keep_dir & !grepl(rx, basename(entries))
+    out <- c(out, entries[!is_dir])
+    queue <- c(queue, entries[keep_dir])
+  }
+  out
+}
+
+# Run grep over `files` in batches, several processes at a time (on a network
+# file system the time is per-file latency, which parallel batches hide).
+# Returns output lines in file order, or a list(error=) on a regex error.
+.grep_files <- function(files, pattern, output_mode, ignore_case, line_numbers,
+                        batch = 64L,
+                        jobs = getOption("codeagent.search_jobs", 8L)) {
+  if (!length(files)) return(character(0))
+  flags <- c(
+    "-H", "-I", "-s", "--color=never",
+    if (.grep_perl_ok()) "-P" else "-E",
+    if (isTRUE(ignore_case)) "-i",
+    switch(output_mode,
+      files_with_matches = "-l",
+      count              = "-c",
+      if (isTRUE(line_numbers)) "-n")
+  )
+  chunks <- split(files, ceiling(seq_along(files) / batch))
+  results <- vector("list", length(chunks))
+  running <- list()
+  next_i <- 1L
+  collect <- function(k) {
+    p <- running[[k]]$proc
+    p$wait()
+    out <- p$read_all_output()
+    status <- p$get_exit_status()
+    err <- if (identical(status, 2L) && !nzchar(out)) p$read_all_error() else ""
+    results[[running[[k]]$i]] <<- list(out = out, err = err)
+  }
+  while (next_i <= length(chunks) || length(running)) {
+    while (length(running) < max(1L, as.integer(jobs)) && next_i <= length(chunks)) {
+      running[[length(running) + 1L]] <- list(
+        i = next_i,
+        proc = processx::process$new(
+          "grep", c(flags, "-e", pattern, "--", chunks[[next_i]]),
+          stdout = "|", stderr = "|"))
+      next_i <- next_i + 1L
+    }
+    collect(1L)
+    running <- running[-1L]
+  }
+  errs <- unique(unlist(lapply(results, `[[`, "err")))
+  errs <- errs[nzchar(errs)]
+  lines <- unlist(lapply(results, function(r) strsplit(r$out, "\n", fixed = TRUE)[[1L]]))
+  lines <- lines[nzchar(lines)]
+  if (!length(lines) && length(errs))
+    return(list(error = trimws(strsplit(errs[[1L]], "\n", fixed = TRUE)[[1L]][[1L]])))
+  if (identical(output_mode, "count")) lines <- lines[!grepl(":0$", lines)]
+  lines
+}
+
+# ---------------------------------------------------------------------------
 # Grep tool
 # ---------------------------------------------------------------------------
 
@@ -114,9 +278,11 @@ grep_tool <- function(cwd = getwd()) {
       limit <- as.integer(head_limit)
       off   <- as.integer(offset)
 
-      # Build ripgrep / fallback output
-      rg_path <- Sys.which("rg")
-      if (nzchar(rg_path)) {
+      # ripgrep when installed; else system grep over a pruned file list, in
+      # parallel batches; else base R. All three skip .search_exclusions().
+      backend <- .grep_backend()
+      if (identical(backend, "rg")) {
+        rg_path <- Sys.which("rg")
         # Choose rg flag based on output_mode
         mode_flag <- switch(output_mode,
           files_with_matches = "--files-with-matches",
@@ -128,12 +294,14 @@ grep_tool <- function(cwd = getwd()) {
         # metacharacters in pattern/glob are never interpreted. Add "--" to
         # prevent the pattern from being parsed as an rg flag. Add "--no-config"
         # so a project-level .ripgreprc cannot alter rg's behaviour.
+        excl <- .search_exclusions()
         args <- c(
           mode_flag,
           if (isTRUE(`-i`)) "--ignore-case",
           if (identical(output_mode, "content") && isTRUE(`-n`)) "--line-number",
           if (isTRUE(multiline)) c("--multiline", "--multiline-dotall"),
           if (!is.null(glob)) c("--glob", glob),
+          if (length(excl)) as.vector(rbind("--glob", paste0("!", excl, "/"))),
           "--color=never",
           "--no-config",
           "--",
@@ -147,12 +315,13 @@ grep_tool <- function(cwd = getwd()) {
           lines <- strsplit(stdout %||% "", "\n", fixed = TRUE)[[1L]]
           lines[nzchar(lines)]
         }, error = function(e) character(0))
+      } else if (identical(backend, "grep") && !isTRUE(multiline)) {
+        out <- .grep_files(.search_files(base, glob), pattern, output_mode,
+                           ignore_case = `-i`, line_numbers = `-n`)
+        if (is.list(out)) return(paste0("[Error] grep: ", out$error))
       } else {
-        # Fallback: list files + base grep
-        files <- list.files(base, recursive = TRUE, full.names = TRUE)
-        if (!is.null(glob))
-          files <- files[grepl(utils::glob2rx(glob), basename(files))]
-
+        # Fallback: pruned file list + base grep
+        files <- .search_files(base, glob)
         out <- character(0)
         for (f in files) {
           lines <- tryCatch(readLines(f, warn = FALSE),

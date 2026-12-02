@@ -330,3 +330,70 @@ test_that("grep_tool rg branch applies offset and head_limit by line", {
   expect_match(value, "hit two", fixed = TRUE)
   expect_false(grepl("hit three", value, fixed = TRUE))
 })
+
+# ---------------------------------------------------------------------------
+# Grep / Glob without ripgrep: pruned walk + parallel system grep
+# ---------------------------------------------------------------------------
+
+.make_search_tree <- function() {
+  tmpdir <- withr::local_tempdir(.local_envir = parent.frame())
+  for (d in c("R", "renv/lib", "data", ".hidden", "deep/a/b"))
+    dir.create(file.path(tmpdir, d), recursive = TRUE, showWarnings = FALSE)
+  writeLines(c("x <- 1", "needle <- TRUE"), file.path(tmpdir, "R", "keep.R"))
+  writeLines("needle in renv", file.path(tmpdir, "renv", "lib", "skip.R"))
+  writeLines("needle in data", file.path(tmpdir, "data", "big.R"))
+  writeLines("needle hidden",  file.path(tmpdir, ".hidden", "h.R"))
+  writeLines("needle deep",    file.path(tmpdir, "deep", "a", "b", "d.R"))
+  writeLines("no match",       file.path(tmpdir, "R", "other.R"))
+  tmpdir
+}
+
+for (backend in c("grep", "r")) {
+  test_that(paste("grep_tool", backend, "backend skips excluded and hidden dirs"), {
+    if (backend == "grep") skip_if(!nzchar(Sys.which("grep")) || !nzchar(Sys.which("find")))
+    withr::local_options(codeagent.grep_backend = backend)
+    tmpdir <- .make_search_tree()
+    tool <- codeagent:::grep_tool(cwd = tmpdir)
+    value <- .tool_val(tool("needle", path = tmpdir, glob = "*.R"))
+    expect_match(value, "keep.R:2:needle", fixed = TRUE)
+    expect_match(value, "d.R:1:needle deep", fixed = TRUE)
+    expect_match(value, "big.R", fixed = TRUE)
+    expect_false(grepl("skip.R", value, fixed = TRUE))
+    expect_false(grepl("h.R", value, fixed = TRUE))
+
+    withr::local_options(codeagent.search_exclusions = c("DEFAULT", "data"))
+    value <- .tool_val(tool("needle", path = tmpdir))
+    expect_false(grepl("big.R", value, fixed = TRUE))
+    expect_false(grepl("skip.R", value, fixed = TRUE))
+    expect_match(value, "keep.R", fixed = TRUE)
+  })
+}
+
+test_that("grep_tool grep backend: count drops zero files, single file base works", {
+  skip_if(!nzchar(Sys.which("grep")) || !nzchar(Sys.which("find")))
+  withr::local_options(codeagent.grep_backend = "grep")
+  tmpdir <- .make_search_tree()
+  tool <- codeagent:::grep_tool(cwd = tmpdir)
+  value <- .tool_val(tool("needle", path = file.path(tmpdir, "R"), output_mode = "count"))
+  expect_match(value, "keep.R:1", fixed = TRUE)
+  expect_false(grepl("other.R", value, fixed = TRUE))
+  value <- .tool_val(tool("needle", path = file.path(tmpdir, "R", "keep.R")))
+  expect_match(value, "keep.R:2:needle", fixed = TRUE)
+  value <- .tool_val(tool("needle", path = tmpdir, output_mode = "files_with_matches"))
+  expect_equal(length(strsplit(value, "\n")[[1L]]), 3L)
+})
+
+test_that("grep_tool grep backend reports a bad regex instead of no matches", {
+  skip_if(!nzchar(Sys.which("grep")) || !nzchar(Sys.which("find")))
+  withr::local_options(codeagent.grep_backend = "grep")
+  tmpdir <- .make_search_tree()
+  tool <- codeagent:::grep_tool(cwd = tmpdir)
+  expect_match(.tool_val(tool("needle(", path = tmpdir)), "^\\[Error\\] grep")
+})
+
+test_that(".glob_with_starstar skips excluded and hidden dirs", {
+  tmpdir <- .make_search_tree()
+  found <- basename(codeagent:::.glob_with_starstar(tmpdir, "**/*.R"))
+  expect_true(all(c("keep.R", "d.R", "big.R") %in% found))
+  expect_false(any(c("skip.R", "h.R") %in% found))
+})
