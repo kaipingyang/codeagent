@@ -27,7 +27,8 @@ codeagent_client(
   disallowed_tools = NULL,
   setting_sources = c("user", "project"),
   skills = NULL,
-  claude_md_root = NULL
+  claude_md_root = NULL,
+  system_prompt = NULL
 )
 ```
 
@@ -154,11 +155,12 @@ codeagent_client(
   Which filesystem settings and instruction files to load, named as in
   the Claude Agent SDK: `"user"` (`~/.codeagent/settings.json`,
   `~/.claude/CLAUDE.md`, `~/.codeagent/CLAUDE.md`) and `"project"`
-  (`<cwd>/.codeagent/settings.json` and `CLAUDE.md` / `AGENTS.md` from
-  `cwd` upwards). Default both, as the CLI does. A host app that ships
-  its own `CLAUDE.md` in `cwd` passes `"project"`, so a developer's
-  personal settings and instructions never reach the app when it runs
-  under their account. See
+  (`<cwd>/.codeagent/settings.json`, and `CLAUDE.md` /
+  `.claude/CLAUDE.md` / `AGENTS.md` / `.claude/rules/**/*.md` from `cwd`
+  upwards; `"user"` also adds `~/.claude/rules/`). Default both, as the
+  CLI does. A host app that ships its own `CLAUDE.md` in `cwd` passes
+  `"project"`, so a developer's personal settings and instructions never
+  reach the app when it runs under their account. See
   [`load_settings()`](https://kaipingyang.github.io/codeagent/reference/load_settings.md).
 
 - skills:
@@ -171,7 +173,11 @@ codeagent_client(
   `<name>/SKILL.md` inside; relative paths resolve against `cwd`) and/or
   names of discovered skills, e.g. `c("skills", "compact")` for a host's
   own skills plus one built-in. An entry that is neither an existing
-  directory nor a discovered skill is an error. The `use_skill` tool
+  directory nor a discovered skill is an error. To pick named skills
+  from several places, pass a list of
+  [`skill_source()`](https://kaipingyang.github.io/codeagent/reference/skill_source.md)
+  entries (plain strings may be mixed in); a `namespace` there resolves
+  same-named skills, which are otherwise an error. The `use_skill` tool
   itself is registered only when `tools` includes the `skills` group (or
   is `NULL`).
 
@@ -184,6 +190,17 @@ codeagent_client(
   A host whose per-user workspace sits inside its own repository passes
   `cwd`, so the repository's developer instructions do not reach the
   app's agent.
+
+- system_prompt:
+
+  The system prompt, named and shaped as the Claude Agent SDK option:
+  `NULL` (default) codeagent's own prompt;
+  [`system_prompt_preset()`](https://kaipingyang.github.io/codeagent/reference/system_prompt_preset.md)
+  that prompt with `append` text after it; a character string, or
+  [`system_prompt_file()`](https://kaipingyang.github.io/codeagent/reference/system_prompt_file.md),
+  to replace codeagent's behavioural guidance with your own. Project
+  instructions (`CLAUDE.md`, `.claude/rules/`) and the skill list are
+  added in every case, according to `setting_sources` and `skills`.
 
 ## Value
 

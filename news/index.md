@@ -2,6 +2,35 @@
 
 ## codeagent (development version)
 
+- `codeagent_client(system_prompt =)`, shaped like the Claude Agent SDK
+  option: `NULL` (codeagent’s prompt, unchanged),
+  `system_prompt_preset(append =)` to add host instructions after it
+  (`preset = "claude_code"` is accepted as an alias), or a string /
+  [`system_prompt_file()`](https://kaipingyang.github.io/codeagent/reference/system_prompt_file.md)
+  to replace codeagent’s guidance. Instruction files (CLAUDE.md, rules)
+  and the skill list are added in every case, so a host no longer
+  patches the prompt with `chat$set_system_prompt()`.
+
+- Instruction files as in Claude Code: `.claude/CLAUDE.md`, and every
+  `.claude/rules/**/*.md` (also `.codeagent/rules/`) at each level from
+  the working directory up, after that level’s CLAUDE.md; with
+  `setting_sources` including `"user"`, `~/.claude/rules/` too. Rules
+  with a `paths:` frontmatter field are file-scoped and not loaded yet
+  (listed in the `conditional_rules` attribute). The YAML frontmatter of
+  rules and of `btw.md` (btw’s `client` / `tools` / `options`) is no
+  longer copied into the prompt.
+
+- `skill_source(path, select, namespace)` for
+  `codeagent_client(skills =)`: take all or named skills from a project
+  root, a skills directory or a single skill directory, from as many
+  places as needed. `namespace = "x"` offers them as `x:name` (Claude
+  Code’s form for plugin skills). An unknown name lists what is
+  available; the same name from two places without a namespace is an
+  error instead of the later one silently winning. A single skill
+  directory is also accepted as a plain `skills =` entry, and `/name`
+  commands now keep `-` and a `namespace:` prefix in the skill name
+  (`/parameter-guidance` used to be read as `/parameter`).
+
 - Grep and recursive Glob no longer walk the whole tree when ripgrep is
   not installed. They skip `renv`, `.git`, `node_modules`, `.Rproj.user`
   and other tool or cache directories, plus hidden files and directories
