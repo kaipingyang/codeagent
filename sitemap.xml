@@ -284,11 +284,15 @@
 <url><loc>https://kaipingyang.github.io/codeagent/reference/shield_reviewer.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/shield_sandbox.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/shield_tool_policy.html</loc></url>
+<url><loc>https://kaipingyang.github.io/codeagent/reference/skill_source.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/skills.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/snip_old_tools.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/split_lines_with_buffer.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/stream.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/switch_model.html</loc></url>
+<url><loc>https://kaipingyang.github.io/codeagent/reference/system_prompt.html</loc></url>
+<url><loc>https://kaipingyang.github.io/codeagent/reference/system_prompt_file.html</loc></url>
+<url><loc>https://kaipingyang.github.io/codeagent/reference/system_prompt_preset.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/tag_session.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/task_create_tool.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/task_get_tool.html</loc></url>
