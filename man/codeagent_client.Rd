@@ -21,7 +21,8 @@ codeagent_client(
   disallowed_tools = NULL,
   setting_sources = c("user", "project"),
   skills = NULL,
-  claude_md_root = NULL
+  claude_md_root = NULL,
+  system_prompt = NULL
 )
 }
 \arguments{
@@ -99,8 +100,9 @@ every permission mode including \code{bypass}.}
 \item{setting_sources}{Which filesystem settings and instruction files to
 load, named as in the Claude Agent SDK: \code{"user"} (\verb{~/.codeagent/settings.json},
 \verb{~/.claude/CLAUDE.md}, \verb{~/.codeagent/CLAUDE.md}) and \code{"project"}
-(\verb{<cwd>/.codeagent/settings.json} and \code{CLAUDE.md} / \code{AGENTS.md} from \code{cwd}
-upwards). Default both, as the CLI does. A host app that ships its own
+(\verb{<cwd>/.codeagent/settings.json}, and \code{CLAUDE.md} / \code{.claude/CLAUDE.md} /
+\code{AGENTS.md} / \verb{.claude/rules/**/*.md} from \code{cwd} upwards; \code{"user"} also
+adds \verb{~/.claude/rules/}). Default both, as the CLI does. A host app that ships its own
 \code{CLAUDE.md} in \code{cwd} passes \code{"project"}, so a developer's personal
 settings and instructions never reach the app when it runs under their
 account. See \code{\link[=load_settings]{load_settings()}}.}
@@ -113,7 +115,10 @@ none; or a character vector of skill directories (every \verb{<name>/SKILL.md}
 inside; relative paths resolve against \code{cwd}) and/or names of discovered
 skills, e.g. \code{c("skills", "compact")} for a host's own skills plus one
 built-in. An entry that is neither an existing directory nor a
-discovered skill is an error. The \code{use_skill} tool itself is registered
+discovered skill is an error. To pick named skills from several places,
+pass a list of \code{\link[=skill_source]{skill_source()}} entries (plain strings may be mixed in);
+a \code{namespace} there resolves same-named skills, which are otherwise an
+error. The \code{use_skill} tool itself is registered
 only when \code{tools} includes the \code{skills} group (or is \code{NULL}).}
 
 \item{claude_md_root}{\code{NULL} (default) or a directory: project-level
@@ -121,6 +126,14 @@ only when \code{tools} includes the \code{skills} group (or is \code{NULL}).}
 directory, not above it (see \code{\link[=load_settings]{load_settings()}}). A host whose per-user
 workspace sits inside its own repository passes \code{cwd}, so the repository's
 developer instructions do not reach the app's agent.}
+
+\item{system_prompt}{The system prompt, named and shaped as the Claude
+Agent SDK option: \code{NULL} (default) codeagent's own prompt;
+\code{\link[=system_prompt_preset]{system_prompt_preset()}} that prompt with \code{append} text after it; a
+character string, or \code{\link[=system_prompt_file]{system_prompt_file()}}, to replace codeagent's
+behavioural guidance with your own. Project instructions (\code{CLAUDE.md},
+\verb{.claude/rules/}) and the skill list are added in every case, according
+to \code{setting_sources} and \code{skills}.}
 }
 \value{
 Object of class \code{CodeagentClient} with \verb{$chat}, \verb{$settings}, and

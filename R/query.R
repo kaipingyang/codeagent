@@ -217,8 +217,9 @@ print.CodeagentClient <- function(x, ...) {
 #' @param setting_sources Which filesystem settings and instruction files to
 #'   load, named as in the Claude Agent SDK: `"user"` (`~/.codeagent/settings.json`,
 #'   `~/.claude/CLAUDE.md`, `~/.codeagent/CLAUDE.md`) and `"project"`
-#'   (`<cwd>/.codeagent/settings.json` and `CLAUDE.md` / `AGENTS.md` from `cwd`
-#'   upwards). Default both, as the CLI does. A host app that ships its own
+#'   (`<cwd>/.codeagent/settings.json`, and `CLAUDE.md` / `.claude/CLAUDE.md` /
+#'   `AGENTS.md` / `.claude/rules/**/*.md` from `cwd` upwards; `"user"` also
+#'   adds `~/.claude/rules/`). Default both, as the CLI does. A host app that ships its own
 #'   `CLAUDE.md` in `cwd` passes `"project"`, so a developer's personal
 #'   settings and instructions never reach the app when it runs under their
 #'   account. See [load_settings()].
@@ -230,13 +231,23 @@ print.CodeagentClient <- function(x, ...) {
 #'   inside; relative paths resolve against `cwd`) and/or names of discovered
 #'   skills, e.g. `c("skills", "compact")` for a host's own skills plus one
 #'   built-in. An entry that is neither an existing directory nor a
-#'   discovered skill is an error. The `use_skill` tool itself is registered
+#'   discovered skill is an error. To pick named skills from several places,
+#'   pass a list of [skill_source()] entries (plain strings may be mixed in);
+#'   a `namespace` there resolves same-named skills, which are otherwise an
+#'   error. The `use_skill` tool itself is registered
 #'   only when `tools` includes the `skills` group (or is `NULL`).
 #' @param claude_md_root `NULL` (default) or a directory: project-level
 #'   `CLAUDE.md` / `AGENTS.md` files are looked for from `cwd` up to this
 #'   directory, not above it (see [load_settings()]). A host whose per-user
 #'   workspace sits inside its own repository passes `cwd`, so the repository's
 #'   developer instructions do not reach the app's agent.
+#' @param system_prompt The system prompt, named and shaped as the Claude
+#'   Agent SDK option: `NULL` (default) codeagent's own prompt;
+#'   [system_prompt_preset()] that prompt with `append` text after it; a
+#'   character string, or [system_prompt_file()], to replace codeagent's
+#'   behavioural guidance with your own. Project instructions (`CLAUDE.md`,
+#'   `.claude/rules/`) and the skill list are added in every case, according
+#'   to `setting_sources` and `skills`.
 #' @return Object of class `CodeagentClient` with `$chat`, `$settings`, and
 #'   `$data_shield` (NULL when disabled).
 #' @export
@@ -257,7 +268,8 @@ codeagent_client <- function(
   disallowed_tools   = NULL,
   setting_sources    = c("user", "project"),
   skills             = NULL,
-  claude_md_root     = NULL
+  claude_md_root     = NULL,
+  system_prompt      = NULL
 ) {
   chat_supplied <- !is.null(chat)
 
@@ -287,6 +299,7 @@ codeagent_client <- function(
   # settings$rules is already parsed from permissions.allow/deny/ask by load_settings().
   settings$rules               <- c(rules, settings$rules)
   settings$cwd                 <- cwd
+  settings$system_prompt       <- .resolve_system_prompt(system_prompt, cwd)
   settings$max_turns           <- as.integer(max_turns)
   settings$btw_groups          <- btw_groups
   # `tools=` is the single source of truth for tool selection. Resolving it here

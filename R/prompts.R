@@ -317,18 +317,28 @@ NULL
 #' @return Character(1). The full system prompt.
 #' @keywords internal
 .build_system_prompt <- function(settings, cwd = getwd()) {
-  parts <- c(
-    .prompt_identity(settings, cwd),
-    .prompt_tone_and_style(settings),
-    .prompt_doing_tasks(),
-    .prompt_code_conventions(),
-    .prompt_using_tools(settings),
-    .prompt_actions(),
-    .prompt_r_specifics(),
-    .prompt_web_citations(settings),
-    .prompt_genui(settings),
-    .prompt_context_blocks(settings, cwd)
-  )
+  # codeagent_client(system_prompt =): a custom prompt replaces the behavioural
+  # sections; the context blocks (CLAUDE.md / rules per setting_sources, skill
+  # list, session, Data Shield schema) are kept either way, as the Agent SDK
+  # still loads CLAUDE.md with a custom prompt.
+  sp <- settings$system_prompt %||% list(type = "preset", append = NULL)
+  parts <- if (identical(sp$type, "custom")) {
+    c(sp$text, .prompt_context_blocks(settings, cwd))
+  } else {
+    c(
+      .prompt_identity(settings, cwd),
+      .prompt_tone_and_style(settings),
+      .prompt_doing_tasks(),
+      .prompt_code_conventions(),
+      .prompt_using_tools(settings),
+      .prompt_actions(),
+      .prompt_r_specifics(),
+      .prompt_web_citations(settings),
+      .prompt_genui(settings),
+      sp$append %||% "",
+      .prompt_context_blocks(settings, cwd)
+    )
+  }
   paste(parts[nzchar(parts)], collapse = "\n\n")
 }
 
