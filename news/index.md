@@ -2,6 +2,20 @@
 
 ## codeagent (development version)
 
+- Grep and recursive Glob no longer walk the whole tree when ripgrep is
+  not installed. They skip `renv`, `.git`, `node_modules`, `.Rproj.user`
+  and other tool or cache directories, plus hidden files and directories
+  (as ripgrep and
+  [`list.files()`](https://rdrr.io/r/base/list.files.html) do), and Grep
+  runs the system `grep` over that file list in parallel batches instead
+  of reading every file in R. On a network file system a search of a
+  large R project went from about 270 s to about 12 s (`glob = "*.R"`).
+  `options(codeagent.search_exclusions =)` sets the skipped directory
+  names; include `"DEFAULT"` to keep the built-in ones and add your own
+  (e.g. `c("DEFAULT", "test", "data")`). A bad regex is now reported as
+  an error instead of “No matches found”. Base R remains the last
+  fallback.
+
 - `codeagent_server(context_first = TRUE)`: the context `on_user_prompt`
   adds goes first in the user message, before the date/time reminder and
   the user’s text. A context that is the same in every conversation is
