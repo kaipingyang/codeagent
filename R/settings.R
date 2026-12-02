@@ -410,42 +410,59 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
   root <- .check_claude_md_root(root, cwd)
   candidates <- character(0)
 
-  # User-level memory (lowest priority; appears first)
+  # User-level memory (lowest priority; appears first), then user rules.
   home <- path.expand("~")
   if (isTRUE(user))
     candidates <- c(candidates,
                     file.path(home, ".claude",    "CLAUDE.md"),
-                    file.path(home, ".codeagent", "CLAUDE.md"))
+                    file.path(home, ".codeagent", "CLAUDE.md"),
+                    .instruction_rule_files(home))
 
   # Project-level: walk up from cwd to root, collect deepest-last so that
   # more-specific dirs override.  Build outer->inner by reversing the walk.
   # Check all conventional agent-instruction file names (Claude Code / btw /
   # Agents.md / llms.txt) so codeagent works regardless of which convention
   # the project uses. Mirrors side's context_files list.
-  agent_filenames <- c("CLAUDE.md", "btw.md", "AGENTS.md", "llms.txt")
-  walk <- character(0)
+  # Each level also contributes `.claude/CLAUDE.md` and its rules directories
+  # (`.claude/rules/**/*.md`, `.codeagent/rules/**/*.md`), as in Claude Code.
+  agent_filenames <- c("CLAUDE.md", file.path(".claude", "CLAUDE.md"),
+                       "btw.md", "AGENTS.md", "llms.txt")
+  levels <- list()
   path <- cwd
   for (i in seq_len(if (isTRUE(project)) 5L else 0L)) {
-    for (fname in agent_filenames)
-      walk <- c(walk, file.path(path, fname))
+    levels[[length(levels) + 1L]] <- c(file.path(path, agent_filenames),
+                                       .instruction_rule_files(path))
     if (!is.null(root) && identical(.norm_dir(path), root)) break
     parent <- dirname(path)
     if (parent == path) break
     path <- parent
   }
-  candidates <- c(candidates, rev(walk))   # outermost first, cwd last
+  candidates <- c(candidates, unlist(rev(levels)))   # outermost first, cwd last
 
   # Read existing, de-duplicated by normalized path, preserving order.
   seen   <- character(0)
   loaded <- character(0)   # paths that actually contributed content (for InstructionsLoaded)
+  conditional <- character(0)  # rules scoped with `paths:` -- not loaded yet
   parts  <- character(0)
   for (cand in candidates) {
-    if (!file.exists(cand)) next
+    if (!file.exists(cand) || dir.exists(cand)) next
     norm <- tryCatch(normalizePath(cand, mustWork = FALSE), error = function(e) cand)
     if (norm %in% seen) next
     seen <- c(seen, norm)
-    lines <- tryCatch(readLines(cand, warn = FALSE), error = function(e) NULL)
+    lines <- tryCatch(readLines(cand, warn = FALSE, encoding = "UTF-8"),
+                      error = function(e) NULL)
     if (is.null(lines) || !length(lines)) next
+    # Rule files and btw.md may carry YAML frontmatter: btw.md's configures
+    # btw (client / tools / options), a rule's `paths:` scopes it to matching
+    # files. Neither belongs in the prompt; a scoped rule is not loaded yet.
+    if (.is_rule_file(norm) || identical(basename(norm), "btw.md")) {
+      if (.is_rule_file(norm) && .frontmatter_has_key(lines, "paths")) {
+        conditional <- c(conditional, norm)
+        next
+      }
+      lines <- .strip_frontmatter(lines)
+      if (!length(lines)) next
+    }
     body <- paste(lines, collapse = "\n")
     if (!nzchar(trimws(body))) next
     # @path/to/file inline imports (Claude Code convention). Threads the same
@@ -458,8 +475,14 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
     parts <- c(parts, sprintf("<!-- source: %s -->\n%s", .claude_md_label(norm, cwd), body))
   }
 
-  if (!length(parts)) return(NULL)
+  if (!length(parts)) {
+    if (!length(conditional)) return(NULL)
+    out <- ""
+    attr(out, "conditional_rules") <- conditional
+    return(out)
+  }
   out <- paste(parts, collapse = "\n\n")
+  attr(out, "conditional_rules") <- conditional
   # Attach the list of contributing files so the caller can replay
   # InstructionsLoaded hooks once the HookRegistry exists (the load happens
   # inside load_settings(), before hooks are constructed).
@@ -654,6 +677,31 @@ use_codeagent_settings <- function(scope = c("user", "project"),
 # ("~/.claude/CLAUDE.md"), never the absolute path -- a per-user path there
 # would make every user's system prompt different and defeat the provider's
 # prompt cache.
+# Rule files under `dir`: every `.md` in `.claude/rules/` and
+# `.codeagent/rules/`, recursively, ordered by path within each directory.
+.instruction_rule_files <- function(dir) {
+  out <- character(0)
+  for (sub in c(file.path(".claude", "rules"), file.path(".codeagent", "rules"))) {
+    rd <- file.path(dir, sub)
+    if (!dir.exists(rd)) next
+    f <- list.files(rd, pattern = "\\.md$", recursive = TRUE, full.names = FALSE)
+    if (length(f)) out <- c(out, file.path(rd, sort(f)))
+  }
+  out
+}
+
+.is_rule_file <- function(path) {
+  grepl("/\\.(claude|codeagent)/rules/", gsub("\\\\", "/", path))
+}
+
+# Does a file's leading YAML frontmatter set `key`?
+.frontmatter_has_key <- function(lines, key) {
+  if (length(lines) < 2L || !identical(trimws(lines[1L]), "---")) return(FALSE)
+  end_idx <- which(trimws(lines[-1L]) == "---")[1L] + 1L
+  if (is.na(end_idx)) return(FALSE)
+  any(grepl(paste0("^", key, "\\s*:"), lines[2L:(end_idx - 1L)]))
+}
+
 .claude_md_label <- function(path, cwd) {
   p <- .norm_dir(path); w <- .norm_dir(cwd); h <- .norm_dir(path.expand("~"))
   if (startsWith(p, paste0(w, "/"))) return(paste0("./", substring(p, nchar(w) + 2L)))

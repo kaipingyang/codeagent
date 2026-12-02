@@ -434,6 +434,38 @@ btw::btw_skill_install_github("org/repo")
 
 Built-in slash commands: `/compact`, `/plan`, `/verify`, `/simplify`, `/loop`, `/remember`
 
+A host chooses its skills with `skills =`: all or some skills from each place,
+and a namespace (`namespace:name`, as Claude Code names plugin skills) when two
+places have a skill of the same name. A clash without a namespace is an error.
+
+```r
+codeagent_client(chat, skills = list(
+  skill_source("/path/to/ERP", select = c("parameter-guidance", "config-module")),
+  skill_source("/path/to/ERP2", select = "parameter-guidance", namespace = "erp2"),
+  skill_source("agent/.claude/skills")   # every skill there
+))
+```
+
+### Instructions and system prompt
+
+Instruction files follow Claude Code: with `setting_sources` including
+`"project"`, `CLAUDE.md`, `.claude/CLAUDE.md`, `btw.md`, `AGENTS.md`,
+`llms.txt` and every `.claude/rules/**/*.md` (and `.codeagent/rules/`) from the
+working directory upwards (stop with `claude_md_root =`); `"user"` adds
+`~/.claude/CLAUDE.md` and `~/.claude/rules/`. Rules with a `paths:` frontmatter
+field are scoped to files and not loaded yet; YAML frontmatter of rules and of
+`btw.md` stays out of the prompt.
+
+`system_prompt =` has the shape of the Claude Agent SDK option and is separate
+from the instruction files, which are added either way:
+
+```r
+codeagent_client(chat)                                              # codeagent's prompt
+codeagent_client(chat, system_prompt = system_prompt_preset(append = "Answer in Chinese."))
+codeagent_client(chat, system_prompt = "You are a support agent for ...")  # replace it
+codeagent_client(chat, system_prompt = system_prompt_file("agent/prompt.md"))
+```
+
 ### Multi-agent teams
 
 ```r

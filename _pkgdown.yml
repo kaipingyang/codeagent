@@ -24,6 +24,8 @@ reference:
     contents:
       - codeagent_client
       - codeagent_client_config
+      - system_prompt_preset
+      - system_prompt_file
       - codeagent
       - agent_loop
       - use_codeagent_settings
@@ -132,6 +134,7 @@ reference:
   - title: "Skills"
     desc: "Skill discovery and loading."
     contents:
+      - skill_source
       - list_skills_meta
       - load_skill_prompt
       - build_skill_hint

@@ -154,20 +154,127 @@ list_skills_meta <- function(cwd = getwd(), skills = NULL) {
   .select_skills(skills, cwd)
 }
 
-# A host-chosen skill set (codeagent_client(skills =)). Directories are read
-# directly; names are looked up among them first, then among the default
-# discovery -- which is only scanned (cold: ~20 s with btw) when a name needs it.
+#' Choose skills from one source
+#'
+#' An entry for `codeagent_client(skills = list(...))` (and
+#' [list_skills_meta()]): take all or some skills from one place, optionally
+#' under a namespace so that same-named skills from different projects can be
+#' used side by side.
+#'
+#' @param path Character(1). A project root (its `.claude/skills` and
+#'   `.codex/skills` are used), a skills directory (every `<name>/SKILL.md`
+#'   inside), or a single skill directory (contains `SKILL.md`). Relative paths
+#'   resolve against `cwd`.
+#' @param select `TRUE` (default) for every skill found there, or a character
+#'   vector of skill names. A name that is not there is an error listing the
+#'   available ones. No wildcards: each skill is named explicitly.
+#' @param namespace `NULL` (default) or a short label. With a label the skills
+#'   are offered as `"<namespace>:<name>"` -- the form Claude Code uses for
+#'   plugin skills -- in `use_skill`, `/` commands and the prompt's skill list.
+#' @return An object of class `codeagent_skill_source`.
+#' @examples
+#' skill_source("/path/to/ERP", select = c("parameter-guidance", "config-module"))
+#' skill_source("/path/to/other", select = "parameter-guidance", namespace = "other")
+#' @export
+skill_source <- function(path, select = TRUE, namespace = NULL) {
+  if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path))
+    stop("`path` must be a single directory path.", call. = FALSE)
+  if (!isTRUE(select) &&
+      (!is.character(select) || !length(select) || anyNA(select) || any(!nzchar(select))))
+    stop("`select` must be TRUE or a character vector of skill names.", call. = FALSE)
+  if (is.character(select) && any(grepl("[*?]", select)))
+    stop("`select` takes exact skill names; wildcards are not supported.", call. = FALSE)
+  if (!is.null(namespace) &&
+      (!is.character(namespace) || length(namespace) != 1L ||
+       !grepl("^[A-Za-z0-9][A-Za-z0-9_.-]*$", namespace)))
+    stop("`namespace` must be NULL or a short label of letters, digits, '.', '_' or '-'.",
+         call. = FALSE)
+  structure(list(path = path, select = select, namespace = namespace),
+            class = "codeagent_skill_source")
+}
+
+#' @export
+print.codeagent_skill_source <- function(x, ...) {
+  cat("<skill_source> ", x$path,
+      if (!isTRUE(x$select)) paste0(" [", paste(x$select, collapse = ", "), "]") else " [all]",
+      if (!is.null(x$namespace)) paste0(" as ", x$namespace, ":*"), "\n", sep = "")
+  invisible(x)
+}
+
+# The entries of a skills selection as a list: each a codeagent_skill_source
+# or a character(1) (a skill directory or a discovered skill name).
+.skills_entries <- function(skills) {
+  if (inherits(skills, "codeagent_skill_source")) return(list(skills))
+  if (is.character(skills)) return(as.list(skills))
+  skills
+}
+
+# Skills under a directory: a single skill (contains SKILL.md), a skills
+# directory, or a project root whose .claude/skills / .codex/skills are used.
+.skills_under <- function(dir) {
+  if (file.exists(file.path(dir, "SKILL.md"))) {
+    meta <- .parse_skill_md(file.path(dir, "SKILL.md"))
+    return(if (is.null(meta)) list() else stats::setNames(list(meta), meta$name))
+  }
+  found <- .skills_in_dir(dir)
+  if (length(found)) return(found)
+  for (sub in .CODEAGENT_SKILL_SUBDIRS) {
+    d <- file.path(dir, sub)
+    if (dir.exists(d)) found[names(.skills_in_dir(d))] <- .skills_in_dir(d)
+  }
+  found
+}
+
+# A host-chosen skill set (codeagent_client(skills =)). Directories and
+# skill_source() entries are read directly; plain names are looked up among
+# them first, then among the default discovery -- which is only scanned (cold:
+# ~20 s with btw) when a name needs it. The same name from two different
+# places is an error unless one of them has a namespace.
 .select_skills <- function(skills, cwd = getwd()) {
   if (isFALSE(skills)) return(list())
   .check_skills_arg(skills)
-  paths  <- ifelse(.is_absolute_path(skills), skills, file.path(cwd, skills))
-  is_dir <- dir.exists(paths)
   metas  <- list()
-  for (d in paths[is_dir]) {
-    found <- .skills_in_dir(d)
-    metas[names(found)] <- found
+  origin <- character(0)   # skill name -> where it came from (for clash errors)
+  add <- function(found, from) {
+    for (nm in names(found)) {
+      prev <- origin[nm]
+      if (!is.na(prev) && !identical(prev, from) &&
+          !identical(found[[nm]]$path, metas[[nm]]$path))
+        stop("Skill '", nm, "' is offered by two sources: ", prev, " and ", from,
+             ". Give one of them a namespace, e.g. skill_source(\"", from,
+             "\", namespace = \"...\"), or select it from only one.", call. = FALSE)
+      metas[[nm]] <<- found[[nm]]
+      origin[nm] <<- from
+    }
   }
-  wanted <- skills[!is_dir]
+  abs_path <- function(p) if (.is_absolute_path(p)) path.expand(p) else file.path(cwd, p)
+  wanted <- character(0)
+  for (e in .skills_entries(skills)) {
+    if (inherits(e, "codeagent_skill_source")) {
+      d <- abs_path(e$path)
+      if (!dir.exists(d))
+        stop("Skill source not found: ", e$path, call. = FALSE)
+      found <- .skills_under(d)
+      if (!isTRUE(e$select)) {
+        unknown <- setdiff(e$select, names(found))
+        if (length(unknown))
+          stop("Unknown skill", if (length(unknown) > 1L) "s", " in ", e$path, ": ",
+               paste0("'", unknown, "'", collapse = ", "), ". Available there: ",
+               if (length(found)) paste(sort(names(found)), collapse = ", ") else "(none)",
+               call. = FALSE)
+        found <- found[e$select]
+      }
+      if (!is.null(e$namespace)) {
+        for (nm in names(found)) found[[nm]]$name <- paste0(e$namespace, ":", nm)
+        names(found) <- paste0(e$namespace, ":", names(found))
+      }
+      add(found, e$path)
+    } else if (dir.exists(abs_path(e))) {
+      add(.skills_under(abs_path(e)), e)
+    } else {
+      wanted <- c(wanted, e)
+    }
+  }
   if (length(wanted)) {
     missing <- setdiff(wanted, names(metas))
     if (length(missing)) {
@@ -178,7 +285,7 @@ list_skills_meta <- function(cwd = getwd(), skills = NULL) {
              paste0("'", unknown, "'", collapse = ", "),
              ". Not a directory and not a discovered skill. Available: ",
              paste(sort(names(pool)), collapse = ", "), call. = FALSE)
-      metas[missing] <- pool[missing]
+      add(pool[missing], "discovered skills")
     }
   }
   metas
@@ -186,9 +293,17 @@ list_skills_meta <- function(cwd = getwd(), skills = NULL) {
 
 .check_skills_arg <- function(skills) {
   if (is.null(skills) || isFALSE(skills)) return(invisible(TRUE))
-  if (!is.character(skills) || !length(skills) || anyNA(skills) || any(!nzchar(skills)))
-    stop("`skills` must be NULL, FALSE, or a character vector of skill ",
-         "directories and/or skill names.", call. = FALSE)
+  bad <- "`skills` must be NULL, FALSE, or a character vector of skill directories and/or skill names, or a list of skill_source() entries and such strings."
+  if (inherits(skills, "codeagent_skill_source")) return(invisible(TRUE))
+  if (is.character(skills)) {
+    if (!length(skills) || anyNA(skills) || any(!nzchar(skills))) stop(bad, call. = FALSE)
+    return(invisible(TRUE))
+  }
+  if (!is.list(skills) || !length(skills)) stop(bad, call. = FALSE)
+  ok <- vapply(skills, function(e)
+    inherits(e, "codeagent_skill_source") ||
+      (is.character(e) && length(e) == 1L && !is.na(e) && nzchar(e)), logical(1))
+  if (!all(ok)) stop(bad, call. = FALSE)
   invisible(TRUE)
 }
 
@@ -198,10 +313,14 @@ list_skills_meta <- function(cwd = getwd(), skills = NULL) {
 # so later lookups do not depend on which cwd they are given.
 .absolute_skill_dirs <- function(skills, cwd = getwd()) {
   if (isFALSE(skills)) return(skills)
-  paths <- ifelse(.is_absolute_path(skills), skills, file.path(cwd, skills))
-  is_dir <- dir.exists(paths)
-  skills[is_dir] <- normalizePath(paths[is_dir], mustWork = FALSE)
-  skills
+  absolute <- function(p) {
+    full <- if (.is_absolute_path(p)) p else file.path(cwd, p)
+    if (dir.exists(full)) normalizePath(full, mustWork = FALSE) else p
+  }
+  if (is.character(skills)) return(vapply(skills, absolute, character(1), USE.NAMES = FALSE))
+  lapply(.skills_entries(skills), function(e) {
+    if (inherits(e, "codeagent_skill_source")) { e$path <- absolute(e$path); e } else absolute(e)
+  })
 }
 
 # Every `<name>/SKILL.md` directly under `dir`, keyed by skill name.
@@ -494,7 +613,8 @@ build_skill_hint <- function(cwd = getwd(), max_tokens = 1000L, skills = NULL) {
   # never indexes an empty match list -> "subscript out of bounds".
   if (length(input) == 0L || !is.character(input)) input <- ""
   trimmed  <- trimws(input[[1L]])
-  m        <- regexec("^/(\\w+)\\s*(.*)", trimmed, perl = TRUE)
+  # Skill names may contain "-" and a "namespace:" prefix (skill_source()).
+  m        <- regexec("^/([A-Za-z0-9_][A-Za-z0-9_.:-]*)\\s*(.*)", trimmed, perl = TRUE)
   captures <- regmatches(trimmed, m)[[1L]]
   if (length(captures) < 3L)
     return(list(type = "normal", input = input))
