@@ -343,7 +343,8 @@ multi_edit_tool <- function(mode = "default", rules = list(), ask_fn = NULL,
   )
   if (!dir.exists(search_root)) return(character(0))
 
-  all_files <- list.files(search_root, recursive = TRUE, full.names = TRUE)
+  # Pruned walk: never descends into .search_exclusions() (renv, .git, ...).
+  all_files <- .search_files(search_root)
   if (length(all_files) == 0L || !nzchar(file_pat)) return(all_files)
 
   # When file_pat has no path separator, match only the filename portion.
