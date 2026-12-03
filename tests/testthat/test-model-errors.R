@@ -55,3 +55,12 @@ test_that("codeagent_chat_notices appends the message for a failed reply", {
     expect_match(appended, "排队")
   })
 })
+
+test_that("the slow-notice script targets the chat and its message handler", {
+  js <- codeagent:::.slow_notice_js("mod-chat", "ca-slow-notice-mod-chat", 60, "Slow!")
+  expect_match(js, '"Slow!"', fixed = TRUE)
+  expect_match(js, '"mod-chat"', fixed = TRUE)
+  expect_match(js, '"ca-slow-notice-mod-chat"', fixed = TRUE)
+  expect_match(js, "60 * 1000", fixed = TRUE)
+  expect_match(js, ".shiny-chat-input.disabled", fixed = TRUE)
+})
