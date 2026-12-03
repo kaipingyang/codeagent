@@ -2,6 +2,22 @@
 
 ## codeagent (development version)
 
+- A failed model request is explained in plain words.
+  `model_error_message(err, lang)` turns it into “the service is busy or
+  queueing” (HTTP 429/503/504), “it timed out”, “server error”,
+  “credentials” or “network” (English or Chinese);
+  [`codeagent_server()`](https://kaipingyang.github.io/codeagent/reference/codeagent_server.md)
+  now leads its “Request failed” line with it and folds the raw error
+  into a Details block (language from `options(codeagent.notice_lang)`).
+  For hosts that run
+  [`shinychat::chat_server()`](https://posit-dev.github.io/shinychat/r/reference/chat_app.html)
+  themselves, `codeagent_chat_notices(chat, id, lang, slow_after)`
+  appends that message when a reply fails and shows a “the model is
+  slow, it may be queueing” notification once a reply has run for
+  `slow_after` seconds. ellmer’s own defaults (300 s per try, 3 tries)
+  keep a stuck request silent for about 15 minutes; hosts may lower
+  `ellmer_timeout_s` / `ellmer_max_tries`.
+
 - `codeagent_client(system_prompt =)`, shaped like the Claude Agent SDK
   option: `NULL` (codeagent’s prompt, unchanged),
   `system_prompt_preset(append =)` to add host instructions after it
