@@ -75,9 +75,13 @@ model_error_message <- function(err, lang = "en") {
 #' object it returns and
 #' - when a reply fails, appends [model_error_message()] to the chat (after
 #'   shinychat's own, often generic, error line);
-#' - when a reply has been running for `slow_after` seconds, shows a
-#'   notification that the model is slow and may be queueing, removed when
-#'   the reply ends.
+#' - when a reply has shown no text for `slow_after` seconds, shows a small
+#'   notice above the chat that the model is slow and may be queueing, and
+#'   removes it as soon as text arrives or the reply ends.
+#'
+#' The slow notice runs in the browser: while ellmer waits for the model
+#' service to answer, the R process is blocked in the request, so a server-side
+#' timer could not fire.
 #'
 #' ellmer gives each request `getOption("ellmer_timeout_s", 300)` seconds and
 #' retries up to `getOption("ellmer_max_tries", 3)` times, so by default a
@@ -87,13 +91,13 @@ model_error_message <- function(err, lang = "en") {
 #' @param chat The value returned by `shinychat::chat_server()`.
 #' @param id The chat's id, as given to `chat_server()`.
 #' @param lang `"en"`, `"zh"`, or a function returning one (e.g. a reactive).
-#' @param slow_after Seconds before the slow notice, or `NULL` for none.
+#' @param slow_after Seconds without reply text before the slow notice, or
+#'   `NULL` for none.
 #' @param session The Shiny session.
 #' @return `NULL`, invisibly; called for its observers.
 #' @export
 codeagent_chat_notices <- function(chat, id = "chat", lang = "en", slow_after = 60,
                                    session = shiny::getDefaultReactiveDomain()) {
-  note_id <- paste0(id, "-ca-slow-notice")
   shiny::observeEvent(chat$last_error(), {
     err <- chat$last_error()
     if (is.null(err)) return()
@@ -101,23 +105,49 @@ codeagent_chat_notices <- function(chat, id = "chat", lang = "en", slow_after = 
                                     session = session), error = function(e) NULL)
   }, ignoreNULL = TRUE, ignoreInit = TRUE, domain = session)
   if (!is.null(slow_after)) {
-    started <- NULL
-    shiny::observeEvent(chat$status(), {
-      if (identical(chat$status(), "streaming")) {
-        started <<- Sys.time()
-        mark <- started
-        later::later(function() {
-          if (identical(started, mark))
-            tryCatch(shiny::showNotification(
-              .MODEL_ERROR_TEXT[[shiny::isolate(.model_error_lang(lang))]][["slow"]],
-              id = note_id, duration = NULL, type = "warning", session = session),
-              error = function(e) NULL)
-        }, delay = slow_after)
-      } else {
-        started <<- NULL
-        tryCatch(shiny::removeNotification(note_id, session = session), error = function(e) NULL)
-      }
-    }, ignoreInit = TRUE, domain = session)
+    dom_id <- session$ns(id)
+    handler <- paste0("ca-slow-notice-", dom_id)
+    shiny::insertUI("body", "beforeEnd", immediate = TRUE, session = session,
+                    ui = shiny::tags$script(shiny::HTML(.slow_notice_js(
+                      dom_id, handler, slow_after,
+                      .MODEL_ERROR_TEXT[[shiny::isolate(.model_error_lang(lang))]][["slow"]]))))
+    # Language switches later in the session update the text.
+    shiny::observe({
+      txt <- .MODEL_ERROR_TEXT[[.model_error_lang(lang)]][["slow"]]
+      session$sendCustomMessage(handler, list(text = txt))
+    }, domain = session)
   }
   invisible(NULL)
+}
+
+# Browser side of the slow notice. While a reply is pending shinychat marks the
+# input `.shiny-chat-input.disabled`; if that lasts `after` seconds and the last
+# message still has no text, a notice appears above the chat input.
+.slow_notice_js <- function(dom_id, handler, after, text = "") {
+  sprintf('(function(){
+  var chatId = %s, after = %d * 1000, text = %s, since = null, box = null;
+  if (window.Shiny && Shiny.addCustomMessageHandler)
+    Shiny.addCustomMessageHandler(%s, function(m){ text = m.text; if (box) box.textContent = text; });
+  function hide(){ if (box) { box.remove(); box = null; } }
+  setInterval(function(){
+    var chat = document.getElementById(chatId);
+    if (!chat) return;
+    var busy = chat.querySelector(".shiny-chat-input.disabled");
+    var bodies = chat.querySelectorAll(".shiny-chat-message-body");
+    var last = bodies.length ? bodies[bodies.length - 1] : null;
+    var waiting = busy && (!last || !last.textContent.trim());
+    if (!waiting) { since = null; hide(); return; }
+    if (since === null) since = Date.now();
+    if (!box && Date.now() - since >= after && text) {
+      box = document.createElement("div");
+      box.className = "ca-slow-notice";
+      box.setAttribute("role", "status");
+      box.style.cssText = "margin:6px auto;max-width:880px;padding:8px 12px;border-radius:8px;background:#fff7e6;border:1px solid #f5c26b;color:#7a4b00;font-size:0.9em;";
+      box.textContent = text;
+      var input = chat.querySelector(".shiny-chat-input");
+      (input && input.parentNode ? input.parentNode : chat).insertBefore(box, input || null);
+    }
+  }, 2000);
+})();', jsonlite::toJSON(dom_id, auto_unbox = TRUE), as.integer(after),
+     jsonlite::toJSON(text, auto_unbox = TRUE), jsonlite::toJSON(handler, auto_unbox = TRUE))
 }

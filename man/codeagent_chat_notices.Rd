@@ -19,7 +19,8 @@ codeagent_chat_notices(
 
 \item{lang}{\code{"en"}, \code{"zh"}, or a function returning one (e.g. a reactive).}
 
-\item{slow_after}{Seconds before the slow notice, or \code{NULL} for none.}
+\item{slow_after}{Seconds without reply text before the slow notice, or
+\code{NULL} for none.}
 
 \item{session}{The Shiny session.}
 }
@@ -32,12 +33,16 @@ object it returns and
 \itemize{
 \item when a reply fails, appends \code{\link[=model_error_message]{model_error_message()}} to the chat (after
 shinychat's own, often generic, error line);
-\item when a reply has been running for \code{slow_after} seconds, shows a
-notification that the model is slow and may be queueing, removed when
-the reply ends.
+\item when a reply has shown no text for \code{slow_after} seconds, shows a small
+notice above the chat that the model is slow and may be queueing, and
+removes it as soon as text arrives or the reply ends.
 }
 }
 \details{
+The slow notice runs in the browser: while ellmer waits for the model
+service to answer, the R process is blocked in the request, so a server-side
+timer could not fire.
+
 ellmer gives each request \code{getOption("ellmer_timeout_s", 300)} seconds and
 retries up to \code{getOption("ellmer_max_tries", 3)} times, so by default a
 stuck request reaches the user as an error only after about 15 minutes; a
