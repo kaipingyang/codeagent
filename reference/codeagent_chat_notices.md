@@ -8,9 +8,9 @@ directly. Watches the object it returns and
   [`model_error_message()`](https://kaipingyang.github.io/codeagent/reference/model_error_message.md)
   to the chat (after shinychat's own, often generic, error line);
 
-- when a reply has been running for `slow_after` seconds, shows a
-  notification that the model is slow and may be queueing, removed when
-  the reply ends.
+- when a reply has shown no text for `slow_after` seconds, shows a small
+  notice above the chat that the model is slow and may be queueing, and
+  removes it as soon as text arrives or the reply ends.
 
 ## Usage
 
@@ -41,7 +41,7 @@ codeagent_chat_notices(
 
 - slow_after:
 
-  Seconds before the slow notice, or `NULL` for none.
+  Seconds without reply text before the slow notice, or `NULL` for none.
 
 - session:
 
@@ -52,6 +52,10 @@ codeagent_chat_notices(
 `NULL`, invisibly; called for its observers.
 
 ## Details
+
+The slow notice runs in the browser: while ellmer waits for the model
+service to answer, the R process is blocked in the request, so a
+server-side timer could not fire.
 
 ellmer gives each request `getOption("ellmer_timeout_s", 300)` seconds
 and retries up to `getOption("ellmer_max_tries", 3)` times, so by
