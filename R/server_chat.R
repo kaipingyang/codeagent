@@ -307,11 +307,16 @@ server_chat <- function(input, output, session, chat, settings,
           # Fail-closed error message (kiro round-4 #1): when a shield is active,
           # conditionMessage(e) may embed a protected value (mid-stream error),
           # so withhold the raw error from the chat; show a fixed safe message.
+          # Either way lead with the plain-words reason (busy / timeout / ...).
+          friendly <- tryCatch(model_error_message(e, getOption("codeagent.notice_lang", "en")),
+                               error = function(e2) "")
           emsg <- if (isTRUE(.buffer_output))
-            "**Request failed.** Details withheld by the buffered safety renderer. Check the model endpoint / credentials and try again."
+            paste0("**Request failed.** ", friendly,
+                   "\n\nDetails withheld by the buffered safety renderer.")
           else
-            paste0("**Request failed.** ", conditionMessage(e),
-                   "\n\nCheck the model endpoint / credentials and try again.")
+            paste0("**Request failed.** ", friendly,
+                   "\n\n<details><summary>Details</summary>\n\n", conditionMessage(e),
+                   "\n\n</details>")
           tryCatch(
             shinychat::chat_append("chat", emsg, session = session),
             error = function(e2) NULL

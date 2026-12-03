@@ -37,6 +37,8 @@ reference:
       - codeagent_app
       - codeagent_server
       - codeagent_progress
+      - codeagent_chat_notices
+      - model_error_message
       - codeagent_ask_form
       - codeagent_theme_ui
       - codeagent_history_options
