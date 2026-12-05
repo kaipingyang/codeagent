@@ -89,7 +89,8 @@ security-sensitive project settings are ignored.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">load_settings</span><span class="op">(</span></span>
 <span>  cwd <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/getwd.html" class="external-link">getwd</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  setting_sources <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"user"</span>, <span class="st">"project"</span><span class="op">)</span>,</span>
-<span>  claude_md_root <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  claude_md_root <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  rule_files <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -123,6 +124,13 @@ above it. A host app whose workspace sits inside another project (e.g. a
 per-user workspace under the app's own repository) passes <code>cwd</code>, so only
 the workspace's own <code>CLAUDE.md</code> is loaded, not the repository's
 developer instructions. Must be <code>cwd</code> or one of its parents.</p></dd>
+
+
+<dt id="arg-rule-files">rule_files<a class="anchor" aria-label="anchor" href="#arg-rule-files"></a></dt>
+<dd><p><code>NULL</code> (default): rule files discovered in
+<code>.claude/rules/</code> and <code>.codeagent/rules/</code> at each level; <code>FALSE</code>: none; or
+the host's own rule files (see <code><a href="rule_source.html">rule_source()</a></code> and the <code>rule_files</code>
+argument of <code><a href="codeagent_client.html">codeagent_client()</a></code>).</p></dd>
 
 </dl></div>
     <div class="section level2">

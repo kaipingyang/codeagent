@@ -13,7 +13,13 @@ merged in.
 ## Usage
 
 ``` r
-.load_claude_md(cwd, user = TRUE, project = TRUE, root = NULL)
+.load_claude_md(
+  cwd,
+  user = TRUE,
+  project = TRUE,
+  root = NULL,
+  rule_files = NULL
+)
 ```
 
 ## Arguments

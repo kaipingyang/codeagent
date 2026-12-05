@@ -215,6 +215,8 @@ Skill discovery and loading.
 
 - [`skill_source()`](https://kaipingyang.github.io/codeagent/reference/skill_source.md)
   : Choose skills from one source
+- [`rule_source()`](https://kaipingyang.github.io/codeagent/reference/rule_source.md)
+  : Choose rule files from one source
 - [`list_skills_meta()`](https://kaipingyang.github.io/codeagent/reference/list_skills_meta.md)
   : List skill metadata from all skill directories
 - [`load_skill_prompt()`](https://kaipingyang.github.io/codeagent/reference/load_skill_prompt.md)

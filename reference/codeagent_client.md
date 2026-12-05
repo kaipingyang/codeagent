@@ -28,7 +28,8 @@ codeagent_client(
   setting_sources = c("user", "project"),
   skills = NULL,
   claude_md_root = NULL,
-  system_prompt = NULL
+  system_prompt = NULL,
+  rule_files = NULL
 )
 ```
 
@@ -201,6 +202,20 @@ codeagent_client(
   to replace codeagent's behavioural guidance with your own. Project
   instructions (`CLAUDE.md`, `.claude/rules/`) and the skill list are
   added in every case, according to `setting_sources` and `skills`.
+
+- rule_files:
+
+  Which rule files are loaded as instructions (after the `CLAUDE.md`
+  files): `NULL` (default) those discovered as in Claude Code
+  (`.claude/rules/**/*.md` and `.codeagent/rules/**/*.md` from `cwd` up,
+  and `~/.claude/rules/` with the `"user"` setting source); `FALSE`
+  none; or the host's own – rules directories / `.md` files, or a list
+  of
+  [`rule_source()`](https://kaipingyang.github.io/codeagent/reference/rule_source.md)
+  entries that select by name or by frontmatter – which replace the
+  discovered ones, as `skills` does for skills. The files keep the
+  default format: YAML frontmatter is never sent to the model, and a
+  rule with `paths:` is file-scoped and not loaded.
 
 ## Value
 
