@@ -456,6 +456,17 @@ working directory upwards (stop with `claude_md_root =`); `"user"` adds
 field are scoped to files and not loaded yet; YAML frontmatter of rules and of
 `btw.md` stays out of the prompt.
 
+A host can name its rule files as it names its skills: `rule_files =` takes
+rules directories, project roots or single `.md` files, or `rule_source()`
+entries that select rules by name or by their frontmatter; they replace the
+discovered rule files (`FALSE`: none). The files keep the default format.
+
+```r
+codeagent_client(chat, rule_files = list(
+  rule_source("agent/rules", select = function(meta, name) identical(meta$status, "confirmed"))
+))
+```
+
 `system_prompt =` has the shape of the Claude Agent SDK option and is separate
 from the instruction files, which are added either way:
 

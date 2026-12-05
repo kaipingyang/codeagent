@@ -248,6 +248,15 @@ print.CodeagentClient <- function(x, ...) {
 #'   behavioural guidance with your own. Project instructions (`CLAUDE.md`,
 #'   `.claude/rules/`) and the skill list are added in every case, according
 #'   to `setting_sources` and `skills`.
+#' @param rule_files Which rule files are loaded as instructions (after the
+#'   `CLAUDE.md` files): `NULL` (default) those discovered as in Claude Code
+#'   (`.claude/rules/**/*.md` and `.codeagent/rules/**/*.md` from `cwd` up,
+#'   and `~/.claude/rules/` with the `"user"` setting source); `FALSE` none; or
+#'   the host's own -- rules directories / `.md` files, or a list of
+#'   [rule_source()] entries that select by name or by frontmatter -- which
+#'   replace the discovered ones, as `skills` does for skills. The files keep
+#'   the default format: YAML frontmatter is never sent to the model, and a
+#'   rule with `paths:` is file-scoped and not loaded.
 #' @return Object of class `CodeagentClient` with `$chat`, `$settings`, and
 #'   `$data_shield` (NULL when disabled).
 #' @export
@@ -269,7 +278,8 @@ codeagent_client <- function(
   setting_sources    = c("user", "project"),
   skills             = NULL,
   claude_md_root     = NULL,
-  system_prompt      = NULL
+  system_prompt      = NULL,
+  rule_files         = NULL
 ) {
   chat_supplied <- !is.null(chat)
 
@@ -290,9 +300,11 @@ codeagent_client <- function(
        is.na(max_budget_usd) || max_budget_usd <= 0))
     cli::cli_abort("{.arg max_budget_usd} must be NULL or a single positive number.")
   .check_skills_arg(skills)
+  .check_rule_files_arg(rule_files)
 
   setting_sources <- .check_setting_sources(setting_sources)
-  settings <- load_settings(cwd, setting_sources = setting_sources, claude_md_root = claude_md_root)
+  settings <- load_settings(cwd, setting_sources = setting_sources, claude_md_root = claude_md_root,
+                            rule_files = rule_files)
   settings$setting_sources     <- setting_sources
   settings$permission_mode     <- permission_mode
   # Merge rules: caller-supplied rules take priority over settings.json rules.

@@ -4,7 +4,13 @@
 \alias{.load_claude_md}
 \title{Load and merge CLAUDE.md from all levels}
 \usage{
-.load_claude_md(cwd, user = TRUE, project = TRUE, root = NULL)
+.load_claude_md(
+  cwd,
+  user = TRUE,
+  project = TRUE,
+  root = NULL,
+  rule_files = NULL
+)
 }
 \arguments{
 \item{cwd}{Character. Starting directory.}

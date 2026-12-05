@@ -7,7 +7,8 @@
 load_settings(
   cwd = getwd(),
   setting_sources = c("user", "project"),
-  claude_md_root = NULL
+  claude_md_root = NULL,
+  rule_files = NULL
 )
 }
 \arguments{
@@ -32,6 +33,11 @@ above it. A host app whose workspace sits inside another project (e.g. a
 per-user workspace under the app's own repository) passes \code{cwd}, so only
 the workspace's own \code{CLAUDE.md} is loaded, not the repository's
 developer instructions. Must be \code{cwd} or one of its parents.}
+
+\item{rule_files}{\code{NULL} (default): rule files discovered in
+\verb{.claude/rules/} and \verb{.codeagent/rules/} at each level; \code{FALSE}: none; or
+the host's own rule files (see \code{\link[=rule_source]{rule_source()}} and the \code{rule_files}
+argument of \code{\link[=codeagent_client]{codeagent_client()}}).}
 }
 \value{
 A named list of settings.

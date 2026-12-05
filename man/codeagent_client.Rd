@@ -22,7 +22,8 @@ codeagent_client(
   setting_sources = c("user", "project"),
   skills = NULL,
   claude_md_root = NULL,
-  system_prompt = NULL
+  system_prompt = NULL,
+  rule_files = NULL
 )
 }
 \arguments{
@@ -134,6 +135,16 @@ character string, or \code{\link[=system_prompt_file]{system_prompt_file()}}, to
 behavioural guidance with your own. Project instructions (\code{CLAUDE.md},
 \verb{.claude/rules/}) and the skill list are added in every case, according
 to \code{setting_sources} and \code{skills}.}
+
+\item{rule_files}{Which rule files are loaded as instructions (after the
+\code{CLAUDE.md} files): \code{NULL} (default) those discovered as in Claude Code
+(\verb{.claude/rules/**/*.md} and \verb{.codeagent/rules/**/*.md} from \code{cwd} up,
+and \verb{~/.claude/rules/} with the \code{"user"} setting source); \code{FALSE} none; or
+the host's own -- rules directories / \code{.md} files, or a list of
+\code{\link[=rule_source]{rule_source()}} entries that select by name or by frontmatter -- which
+replace the discovered ones, as \code{skills} does for skills. The files keep
+the default format: YAML frontmatter is never sent to the model, and a
+rule with \verb{paths:} is file-scoped and not loaded.}
 }
 \value{
 Object of class \code{CodeagentClient} with \verb{$chat}, \verb{$settings}, and

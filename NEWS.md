@@ -1,5 +1,14 @@
 # codeagent (development version)
 
+* `codeagent_client(rule_files =)` and `rule_source(path, select, namespace)`:
+  a host names its rule files as it names its skills -- rules directories,
+  project roots (their `.claude/rules`) or single `.md` files, all or selected
+  by name or by a `function(meta, name)` of the rule's frontmatter. They
+  replace the discovered `.claude/rules` files (`FALSE`: none); `NULL` keeps
+  Claude Code's discovery. Same file format: frontmatter is not sent, `paths:`
+  rules are not loaded. Each is labelled `<namespace or directory>/<name>.md`
+  in the prompt, the same for every user.
+
 * A failed model request is explained in plain words. `model_error_message(err,
   lang)` turns it into "the service is busy or queueing" (HTTP 429/503/504),
   "it timed out", "server error", "credentials" or "network" (English or
