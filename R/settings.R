@@ -132,10 +132,14 @@ NULL
 #'   per-user workspace under the app's own repository) passes `cwd`, so only
 #'   the workspace's own `CLAUDE.md` is loaded, not the repository's
 #'   developer instructions. Must be `cwd` or one of its parents.
+#' @param rule_files `NULL` (default): rule files discovered in
+#'   `.claude/rules/` and `.codeagent/rules/` at each level; `FALSE`: none; or
+#'   the host's own rule files (see [rule_source()] and the `rule_files`
+#'   argument of [codeagent_client()]).
 #' @return A named list of settings.
 #' @export
 load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
-                          claude_md_root = NULL) {
+                          claude_md_root = NULL, rule_files = NULL) {
   setting_sources <- .check_setting_sources(setting_sources)
   use_user    <- "user" %in% setting_sources
   use_project <- "project" %in% setting_sources
@@ -302,8 +306,9 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
 
   # CLAUDE.md (loaded as context, not merged as settings)
   settings$claude_md <- .load_claude_md(cwd, user = use_user, project = use_project,
-                                        root = claude_md_root)
+                                        root = claude_md_root, rule_files = rule_files)
   settings$claude_md_root <- claude_md_root
+  settings$rule_files <- rule_files
 
   settings
 }
@@ -406,9 +411,16 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
 #' @param project Logical. Include the files from `cwd` upwards.
 #' @return Character(1) with merged contents, or NULL if none found.
 #' @keywords internal
-.load_claude_md <- function(cwd, user = TRUE, project = TRUE, root = NULL) {
+.load_claude_md <- function(cwd, user = TRUE, project = TRUE, root = NULL, rule_files = NULL) {
   root <- .check_claude_md_root(root, cwd)
   candidates <- character(0)
+  # codeagent_client(rule_files =): the host's rule files replace discovery
+  # (.claude/rules / .codeagent/rules at every level); FALSE: none
+  host_rules <- !is.null(rule_files)
+  rule_dirs <- function(dir) if (host_rules) character(0) else .instruction_rule_files(dir)
+  explicit <- if (host_rules) .resolve_rule_files(rule_files, cwd) else list()
+  labels <- stats::setNames(vapply(explicit, `[[`, "", "label"),
+                            vapply(explicit, function(x) normalizePath(x$path, mustWork = FALSE), ""))
 
   # User-level memory (lowest priority; appears first), then user rules.
   home <- path.expand("~")
@@ -416,7 +428,7 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
     candidates <- c(candidates,
                     file.path(home, ".claude",    "CLAUDE.md"),
                     file.path(home, ".codeagent", "CLAUDE.md"),
-                    .instruction_rule_files(home))
+                    rule_dirs(home))
 
   # Project-level: walk up from cwd to root, collect deepest-last so that
   # more-specific dirs override.  Build outer->inner by reversing the walk.
@@ -431,13 +443,14 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
   path <- cwd
   for (i in seq_len(if (isTRUE(project)) 5L else 0L)) {
     levels[[length(levels) + 1L]] <- c(file.path(path, agent_filenames),
-                                       .instruction_rule_files(path))
+                                       rule_dirs(path))
     if (!is.null(root) && identical(.norm_dir(path), root)) break
     parent <- dirname(path)
     if (parent == path) break
     path <- parent
   }
   candidates <- c(candidates, unlist(rev(levels)))   # outermost first, cwd last
+  candidates <- c(candidates, vapply(explicit, `[[`, "", "path"))   # the host's rules last
 
   # Read existing, de-duplicated by normalized path, preserving order.
   seen   <- character(0)
@@ -455,8 +468,9 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
     # Rule files and btw.md may carry YAML frontmatter: btw.md's configures
     # btw (client / tools / options), a rule's `paths:` scopes it to matching
     # files. Neither belongs in the prompt; a scoped rule is not loaded yet.
-    if (.is_rule_file(norm) || identical(basename(norm), "btw.md")) {
-      if (.is_rule_file(norm) && .frontmatter_has_key(lines, "paths")) {
+    is_rule <- .is_rule_file(norm) || norm %in% names(labels)
+    if (is_rule || identical(basename(norm), "btw.md")) {
+      if (is_rule && .frontmatter_has_key(lines, "paths")) {
         conditional <- c(conditional, norm)
         next
       }
@@ -472,7 +486,8 @@ load_settings <- function(cwd = getwd(), setting_sources = c("user", "project"),
     body <- expanded$text
     seen <- expanded$seen
     loaded <- c(loaded, norm)
-    parts <- c(parts, sprintf("<!-- source: %s -->\n%s", .claude_md_label(norm, cwd), body))
+    lab <- if (norm %in% names(labels)) labels[[norm]] else .claude_md_label(norm, cwd)
+    parts <- c(parts, sprintf("<!-- source: %s -->\n%s", lab, body))
   }
 
   if (!length(parts)) {
