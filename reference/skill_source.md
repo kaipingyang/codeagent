@@ -15,10 +15,10 @@ skill_source(path, select = TRUE, namespace = NULL)
 
 - path:
 
-  Character(1). A project root (its `.claude/skills` and `.codex/skills`
-  are used), a skills directory (every `<name>/SKILL.md` inside), or a
-  single skill directory (contains `SKILL.md`). Relative paths resolve
-  against `cwd`.
+  Character(1). A project root (its `.claude/skills`, `.codex/skills`
+  and `.codeagent/skills` are used), a skills directory (every
+  `<name>/SKILL.md` inside), or a single skill directory (contains
+  `SKILL.md`). Relative paths resolve against `cwd`.
 
 - select:
 

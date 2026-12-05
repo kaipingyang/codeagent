@@ -16,9 +16,14 @@ Discovery order (later overrides earlier):
 
 5.  .btw/skills/, .agents/skills/ (btw project dirs)
 
-6.  .claude/skills/ (Claude Code compat)
+6.  ~/.codeagent/skills/ (codeagent user dir)
 
-7.  .codex/skills/ (Codex compat)
+7.  .claude/skills/ (Claude Code compat)
 
-User-global custom skills: use ~/.btw/skills/ (btw native).
-Project-local custom skills: use .btw/skills/ (btw native).
+8.  .codex/skills/ (Codex compat)
+
+9.  .codeagent/skills/ (codeagent project dir)
+
+User-global custom skills: ~/.codeagent/skills/ (or btw's
+~/.btw/skills/). Project-local custom skills: .codeagent/skills/ (or
+.claude/skills/, .btw/skills/).

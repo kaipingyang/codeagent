@@ -513,9 +513,13 @@ Instruction files follow Claude Code: with `setting_sources` including
 `"project"`, `CLAUDE.md`, `.claude/CLAUDE.md`, `btw.md`, `AGENTS.md`,
 `llms.txt` and every `.claude/rules/**/*.md` (and `.codeagent/rules/`)
 from the working directory upwards (stop with `claude_md_root =`);
-`"user"` adds `~/.claude/CLAUDE.md` and `~/.claude/rules/`. Rules with a
-`paths:` frontmatter field are scoped to files and not loaded yet; YAML
-frontmatter of rules and of `btw.md` stays out of the prompt.
+`"user"` adds `~/.claude/CLAUDE.md`, `~/.codeagent/CLAUDE.md`,
+`~/.claude/rules/` and `~/.codeagent/rules/`. Skills are found in
+`.claude/skills/`, `.codex/skills/` and `.codeagent/skills/` (project;
+the last wins a same-named skill) and `~/.codeagent/skills/` (user),
+besides btw’s directories. Rules with a `paths:` frontmatter field are
+scoped to files and not loaded yet; YAML frontmatter of rules and of
+`btw.md` stays out of the prompt.
 
 A host can name its rule files as it names its skills: `rule_files =`
 takes rules directories, project roots or single `.md` files, or

@@ -2,6 +2,14 @@
 
 ## codeagent (development version)
 
+- Skills are also discovered in `.codeagent/skills/` (project; it wins a
+  same-named skill from `.claude/skills/` or `.codex/skills/`) and
+  `~/.codeagent/skills/` (user), next to the `.codeagent/rules/` and
+  `~/.codeagent/CLAUDE.md` / `~/.codeagent/rules/` codeagent already
+  reads;
+  [`skill_source()`](https://kaipingyang.github.io/codeagent/reference/skill_source.md)
+  on a project root uses its `.codeagent/skills` too.
+
 - `codeagent_client(rule_files =)` and
   `rule_source(path, select, namespace)`: a host names its rule files as
   it names its skills – rules directories, project roots (their
