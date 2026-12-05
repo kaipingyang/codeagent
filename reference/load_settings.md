@@ -10,7 +10,8 @@ security-sensitive project settings are ignored.
 load_settings(
   cwd = getwd(),
   setting_sources = c("user", "project"),
-  claude_md_root = NULL
+  claude_md_root = NULL,
+  rule_files = NULL
 )
 ```
 
@@ -45,6 +46,15 @@ load_settings(
   workspace under the app's own repository) passes `cwd`, so only the
   workspace's own `CLAUDE.md` is loaded, not the repository's developer
   instructions. Must be `cwd` or one of its parents.
+
+- rule_files:
+
+  `NULL` (default): rule files discovered in `.claude/rules/` and
+  `.codeagent/rules/` at each level; `FALSE`: none; or the host's own
+  rule files (see
+  [`rule_source()`](https://kaipingyang.github.io/codeagent/reference/rule_source.md)
+  and the `rule_files` argument of
+  [`codeagent_client()`](https://kaipingyang.github.io/codeagent/reference/codeagent_client.md)).
 
 ## Value
 
