@@ -15,11 +15,13 @@ Discovery order (later overrides earlier):
 \item btw built-in skills
 \item btw user dirs (~/.config/btw/skills/, ~/.btw/skills/)
 \item .btw/skills/, .agents/skills/ (btw project dirs)
+\item ~/.codeagent/skills/ (codeagent user dir)
 \item .claude/skills/     (Claude Code compat)
 \item .codex/skills/      (Codex compat)
+\item .codeagent/skills/  (codeagent project dir)
 }
 
-User-global custom skills: use ~/.btw/skills/ (btw native).
-Project-local custom skills: use .btw/skills/ (btw native).
+User-global custom skills: ~/.codeagent/skills/ (or btw's ~/.btw/skills/).
+Project-local custom skills: .codeagent/skills/ (or .claude/skills/, .btw/skills/).
 }
 \keyword{internal}

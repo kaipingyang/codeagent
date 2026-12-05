@@ -111,7 +111,8 @@ account. See \code{\link[=load_settings]{load_settings()}}.}
 \item{skills}{Which skills the client offers (the \code{use_skill} tool, \verb{/name}
 commands and the system prompt's skill list): \code{NULL} (default) every
 skill codeagent discovers -- its built-ins, btw's and the user's skill
-directories, and \code{.claude/skills} / \code{.codex/skills} under \code{cwd}; \code{FALSE}
+directories (incl. \verb{~/.codeagent/skills}), and \code{.claude/skills} / \code{.codex/skills} /
+\code{.codeagent/skills} under \code{cwd}; \code{FALSE}
 none; or a character vector of skill directories (every \verb{<name>/SKILL.md}
 inside; relative paths resolve against \code{cwd}) and/or names of discovered
 skills, e.g. \code{c("skills", "compact")} for a host's own skills plus one
@@ -139,7 +140,8 @@ to \code{setting_sources} and \code{skills}.}
 \item{rule_files}{Which rule files are loaded as instructions (after the
 \code{CLAUDE.md} files): \code{NULL} (default) those discovered as in Claude Code
 (\verb{.claude/rules/**/*.md} and \verb{.codeagent/rules/**/*.md} from \code{cwd} up,
-and \verb{~/.claude/rules/} with the \code{"user"} setting source); \code{FALSE} none; or
+and \verb{~/.claude/rules/} / \verb{~/.codeagent/rules/} with the \code{"user"} setting
+source); \code{FALSE} none; or
 the host's own -- rules directories / \code{.md} files, or a list of
 \code{\link[=rule_source]{rule_source()}} entries that select by name or by frontmatter -- which
 replace the discovered ones, as \code{skills} does for skills. The files keep

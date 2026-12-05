@@ -9,11 +9,13 @@
 #'   3. btw built-in skills
 #'   4. btw user dirs (~/.config/btw/skills/, ~/.btw/skills/)
 #'   5. .btw/skills/, .agents/skills/ (btw project dirs)
-#'   6. .claude/skills/     (Claude Code compat)
-#'   7. .codex/skills/      (Codex compat)
+#'   6. ~/.codeagent/skills/ (codeagent user dir)
+#'   7. .claude/skills/     (Claude Code compat)
+#'   8. .codex/skills/      (Codex compat)
+#'   9. .codeagent/skills/  (codeagent project dir)
 #'
-#'   User-global custom skills: use ~/.btw/skills/ (btw native).
-#'   Project-local custom skills: use .btw/skills/ (btw native).
+#'   User-global custom skills: ~/.codeagent/skills/ (or btw's ~/.btw/skills/).
+#'   Project-local custom skills: .codeagent/skills/ (or .claude/skills/, .btw/skills/).
 #'
 #' @name skills
 #' @keywords internal
@@ -26,8 +28,13 @@ NULL
   ".btw/skills",       # btw native (ensure works when cwd != getwd())
   ".agents/skills",    # btw agents dir
   ".claude/skills",    # Claude Code compat
-  ".codex/skills"      # Codex compat
+  ".codex/skills",     # Codex compat
+  ".codeagent/skills"  # codeagent's own (last: wins a same-named skill)
 )
+
+# User-level codeagent skills (~/.codeagent/skills), next to
+# ~/.codeagent/CLAUDE.md and ~/.codeagent/rules/.
+.codeagent_user_skill_dir <- function() file.path(path.expand("~"), ".codeagent", "skills")
 
 # Resolve package-provided skills without requiring the package to be attached.
 # btw discovers attached packages; codeagent also opts into selected Imports whose
@@ -63,7 +70,11 @@ NULL
     }, error = function(e) NULL)
   }
 
-  # 6-7. .claude/skills/ and .codex/skills/ (not covered by btw)
+  # 6. ~/.codeagent/skills/ (codeagent's user dir; btw does not know it)
+  ud <- .codeagent_user_skill_dir()
+  if (dir.exists(ud) && !ud %in% dirs) dirs <- c(dirs, ud)
+
+  # 7-9. .claude/skills/, .codex/skills/, .codeagent/skills/ (not covered by btw)
   for (sub in .CODEAGENT_SKILL_SUBDIRS) {
     d <- file.path(cwd, sub)
     if (dir.exists(d) && !d %in% dirs)
@@ -161,8 +172,8 @@ list_skills_meta <- function(cwd = getwd(), skills = NULL) {
 #' under a namespace so that same-named skills from different projects can be
 #' used side by side.
 #'
-#' @param path Character(1). A project root (its `.claude/skills` and
-#'   `.codex/skills` are used), a skills directory (every `<name>/SKILL.md`
+#' @param path Character(1). A project root (its `.claude/skills`,
+#'   `.codex/skills` and `.codeagent/skills` are used), a skills directory (every `<name>/SKILL.md`
 #'   inside), or a single skill directory (contains `SKILL.md`). Relative paths
 #'   resolve against `cwd`.
 #' @param select `TRUE` (default) for every skill found there, or a character
@@ -210,7 +221,7 @@ print.codeagent_skill_source <- function(x, ...) {
 }
 
 # Skills under a directory: a single skill (contains SKILL.md), a skills
-# directory, or a project root whose .claude/skills / .codex/skills are used.
+# directory, or a project root whose .claude/skills / .codex/skills / .codeagent/skills are used.
 .skills_under <- function(dir) {
   if (file.exists(file.path(dir, "SKILL.md"))) {
     meta <- .parse_skill_md(file.path(dir, "SKILL.md"))
@@ -386,6 +397,7 @@ print.codeagent_skill_source <- function(x, ...) {
   extra_dirs <- c(
     .package_skill_dirs("shiny"),
     system.file("skills", package = "codeagent"),
+    .codeagent_user_skill_dir(),
     vapply(.CODEAGENT_SKILL_SUBDIRS, function(s) file.path(cwd, s), character(1))
   )
   extra_dirs <- unique(extra_dirs[nzchar(extra_dirs) & dir.exists(extra_dirs)])

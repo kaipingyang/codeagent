@@ -7,8 +7,8 @@
 skill_source(path, select = TRUE, namespace = NULL)
 }
 \arguments{
-\item{path}{Character(1). A project root (its \code{.claude/skills} and
-\code{.codex/skills} are used), a skills directory (every \verb{<name>/SKILL.md}
+\item{path}{Character(1). A project root (its \code{.claude/skills},
+\code{.codex/skills} and \code{.codeagent/skills} are used), a skills directory (every \verb{<name>/SKILL.md}
 inside), or a single skill directory (contains \code{SKILL.md}). Relative paths
 resolve against \code{cwd}.}
 
