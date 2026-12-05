@@ -169,13 +169,14 @@ codeagent_client(
   Which skills the client offers (the `use_skill` tool, `/name` commands
   and the system prompt's skill list): `NULL` (default) every skill
   codeagent discovers – its built-ins, btw's and the user's skill
-  directories, and `.claude/skills` / `.codex/skills` under `cwd`;
-  `FALSE` none; or a character vector of skill directories (every
-  `<name>/SKILL.md` inside; relative paths resolve against `cwd`) and/or
-  names of discovered skills, e.g. `c("skills", "compact")` for a host's
-  own skills plus one built-in. An entry that is neither an existing
-  directory nor a discovered skill is an error. To pick named skills
-  from several places, pass a list of
+  directories (incl. `~/.codeagent/skills`), and `.claude/skills` /
+  `.codex/skills` / `.codeagent/skills` under `cwd`; `FALSE` none; or a
+  character vector of skill directories (every `<name>/SKILL.md` inside;
+  relative paths resolve against `cwd`) and/or names of discovered
+  skills, e.g. `c("skills", "compact")` for a host's own skills plus one
+  built-in. An entry that is neither an existing directory nor a
+  discovered skill is an error. To pick named skills from several
+  places, pass a list of
   [`skill_source()`](https://kaipingyang.github.io/codeagent/reference/skill_source.md)
   entries (plain strings may be mixed in); a `namespace` there resolves
   same-named skills, which are otherwise an error. The `use_skill` tool
@@ -208,9 +209,9 @@ codeagent_client(
   Which rule files are loaded as instructions (after the `CLAUDE.md`
   files): `NULL` (default) those discovered as in Claude Code
   (`.claude/rules/**/*.md` and `.codeagent/rules/**/*.md` from `cwd` up,
-  and `~/.claude/rules/` with the `"user"` setting source); `FALSE`
-  none; or the host's own – rules directories / `.md` files, or a list
-  of
+  and `~/.claude/rules/` / `~/.codeagent/rules/` with the `"user"`
+  setting source); `FALSE` none; or the host's own – rules directories /
+  `.md` files, or a list of
   [`rule_source()`](https://kaipingyang.github.io/codeagent/reference/rule_source.md)
   entries that select by name or by frontmatter – which replace the
   discovered ones, as `skills` does for skills. The files keep the

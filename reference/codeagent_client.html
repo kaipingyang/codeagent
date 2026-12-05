@@ -226,7 +226,8 @@ account. See <code><a href="load_settings.html">load_settings()</a></code>.</p><
 <dd><p>Which skills the client offers (the <code>use_skill</code> tool, <code>/name</code>
 commands and the system prompt's skill list): <code>NULL</code> (default) every
 skill codeagent discovers – its built-ins, btw's and the user's skill
-directories, and <code>.claude/skills</code> / <code>.codex/skills</code> under <code>cwd</code>; <code>FALSE</code>
+directories (incl. <code>~/.codeagent/skills</code>), and <code>.claude/skills</code> / <code>.codex/skills</code> /
+<code>.codeagent/skills</code> under <code>cwd</code>; <code>FALSE</code>
 none; or a character vector of skill directories (every <code>&lt;name&gt;/SKILL.md</code>
 inside; relative paths resolve against <code>cwd</code>) and/or names of discovered
 skills, e.g. <code>c("skills", "compact")</code> for a host's own skills plus one
@@ -260,7 +261,8 @@ to <code>setting_sources</code> and <code>skills</code>.</p></dd>
 <dd><p>Which rule files are loaded as instructions (after the
 <code>CLAUDE.md</code> files): <code>NULL</code> (default) those discovered as in Claude Code
 (<code>.claude/rules/**/*.md</code> and <code>.codeagent/rules/**/*.md</code> from <code>cwd</code> up,
-and <code>~/.claude/rules/</code> with the <code>"user"</code> setting source); <code>FALSE</code> none; or
+and <code>~/.claude/rules/</code> / <code>~/.codeagent/rules/</code> with the <code>"user"</code> setting
+source); <code>FALSE</code> none; or
 the host's own – rules directories / <code>.md</code> files, or a list of
 <code><a href="rule_source.html">rule_source()</a></code> entries that select by name or by frontmatter – which
 replace the discovered ones, as <code>skills</code> does for skills. The files keep
