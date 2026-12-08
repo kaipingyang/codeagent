@@ -261,6 +261,13 @@
       grpSync(g);
       return;
     }
+    var bulk = e.target.closest(".ca-grp-all, .ca-grp-none");
+    if (bulk) {   // this row: every choice no other group has, or none
+      var on = bulk.classList.contains("ca-grp-all");
+      bulk.closest(".ca-grp-row").querySelectorAll(".ca-grp-opt input").forEach(function (c) { if (!c.disabled) c.checked = on; });
+      grpSync(g);
+      return;
+    }
     if (e.target.closest(".ca-grp-add")) {
       var t = g.querySelector(".ca-grp-template"), rows = g.querySelector(".ca-grp-rows");
       var row = t.content.firstElementChild.cloneNode(true);
