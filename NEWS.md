@@ -1,5 +1,14 @@
 # codeagent (development version)
 
+* `staged_r_tool(run_sim, run_real)`: a restricted counterpart of RunR for data
+  the model must not see. Code is checked against an allow list
+  (`staged_r_allow()`, `staged_r_check()`: no files, processes, eval,
+  environments, options, packages, or functions named by strings), runs on
+  simulated data first (the model sees everything), and only the same code
+  (by parsed form) runs on the real data, whose result goes to the user while
+  the model learns `ok` or a fixed failure class (`staged_r_error_class()`);
+  real failures are capped per session. Where the code runs is the host's.
+
 * AskUserForm `grouping` field: each row's drop-down has "Select all" (every
   choice no other group has) and "Clear".
 
