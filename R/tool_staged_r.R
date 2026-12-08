@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# staged_r: R code run first on simulated data, then on the real data
+# StagedR: R code run first on simulated data, then on the real data
 # ---------------------------------------------------------------------------
 # A restricted alternative to RunR for hosts whose data the model must not
 # see. The model writes code and runs it on simulated data (stage "sim"),
@@ -196,7 +196,7 @@ staged_r_error_class <- function(error) {
 #' @return An `ellmer::ToolDef`.
 #' @export
 staged_r_tool <- function(run_sim, run_real, allow = staged_r_allow(), max_real_failures = 3L,
-                          name = "staged_r", description = "", on_run = NULL) {
+                          name = "StagedR", description = "", on_run = NULL) {
   stopifnot(is.function(run_sim), is.function(run_real))
   state <- new.env(parent = emptyenv())
   state$ok_sim <- list()      # hash -> columns of the successful simulated run
