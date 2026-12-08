@@ -450,7 +450,7 @@
 <div class="section level3">
 <h3 id="staged-r-code-simulated-data-first">Staged R code (simulated data first)<a class="anchor" aria-label="anchor" href="#staged-r-code-simulated-data-first"></a>
 </h3>
-<p>For data the model must not see, <code><a href="reference/staged_r_tool.html">staged_r_tool()</a></code> is a restricted RunR: the model runs its code on simulated data (<code>stage = "sim"</code>, it sees the output), then the same code on the real data (<code>stage = "real"</code>, the user sees the result, the model only learns whether it worked). The host runs the code:</p>
+<p>For data the model must not see, <code><a href="reference/staged_r_tool.html">staged_r_tool()</a></code> (tool <code>StagedR</code>) is a restricted RunR: the model runs its code on simulated data (<code>stage = "sim"</code>, it sees the output), then the same code on the real data (<code>stage = "real"</code>, the user sees the result, the model only learns whether it worked). The host runs the code:</p>
 <div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">tool</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/staged_r_tool.html">staged_r_tool</a></span><span class="op">(</span></span>
 <span>  run_sim  <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">code</span><span class="op">)</span> <span class="fu">my_worker_run</span><span class="op">(</span><span class="va">code</span>, data <span class="op">=</span> <span class="st">"simulated"</span><span class="op">)</span>,</span>

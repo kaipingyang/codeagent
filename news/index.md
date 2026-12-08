@@ -2,8 +2,9 @@
 
 ## codeagent (development version)
 
-- `staged_r_tool(run_sim, run_real)`: a restricted counterpart of RunR
-  for data the model must not see. Code is checked against an allow list
+- `staged_r_tool(run_sim, run_real)` (tool `StagedR`): a restricted
+  counterpart of RunR for data the model must not see. Code is checked
+  against an allow list
   ([`staged_r_allow()`](https://kaipingyang.github.io/codeagent/reference/staged_r_allow.md),
   [`staged_r_check()`](https://kaipingyang.github.io/codeagent/reference/staged_r_check.md):
   no files, processes, eval, environments, options, packages, or

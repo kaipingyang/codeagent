@@ -511,10 +511,10 @@ codeagent_client(chat, skills = list(
 
 For data the model must not see,
 [`staged_r_tool()`](https://kaipingyang.github.io/codeagent/reference/staged_r_tool.md)
-is a restricted RunR: the model runs its code on simulated data
-(`stage = "sim"`, it sees the output), then the same code on the real
-data (`stage = "real"`, the user sees the result, the model only learns
-whether it worked). The host runs the code:
+(tool `StagedR`) is a restricted RunR: the model runs its code on
+simulated data (`stage = "sim"`, it sees the output), then the same code
+on the real data (`stage = "real"`, the user sees the result, the model
+only learns whether it worked). The host runs the code:
 
 ``` r
 
