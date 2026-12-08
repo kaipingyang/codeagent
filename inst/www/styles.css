@@ -662,6 +662,8 @@ html[data-glass-mode] .bslib-sidebar-layout.sidebar-right:not(.sidebar-collapsed
 .ca-grp-menu { position: absolute; z-index: 30; left: 0; right: 0; margin-top: 2px; max-height: 240px; overflow-y: auto;
   background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 6px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, .12); padding: 4px 0; }
+.ca-grp-bulk { display: flex; gap: 4px; padding: 2px 6px; border-bottom: 1px solid var(--bs-border-color, #dee2e6); }
+.ca-grp-bulk .btn { padding: 0 4px; font-size: .8rem; text-decoration: none; }
 .ca-grp-opt { display: flex; align-items: center; gap: 8px; padding: 4px 10px; margin: 0; cursor: pointer; font-size: .875rem; }
 .ca-grp-opt:hover { background: var(--bs-tertiary-bg, #f8f9fa); }
 .ca-grp-opt.is-taken { color: var(--bs-secondary-color, #6c757d); cursor: default; }

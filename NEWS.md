@@ -1,5 +1,8 @@
 # codeagent (development version)
 
+* AskUserForm `grouping` field: each row's drop-down has "Select all" (every
+  choice no other group has) and "Clear".
+
 * Skills are also discovered in `.codeagent/skills/` (project; it wins a
   same-named skill from `.claude/skills/` or `.codex/skills/`) and
   `~/.codeagent/skills/` (user), next to the `.codeagent/rules/` and

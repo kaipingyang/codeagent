@@ -91,7 +91,12 @@ NULL
   rows <- .grouping_rows_preset(def, choices)
   pick <- function(items) htmltools::tags$details(class = "ca-grp-pick",
     htmltools::tags$summary(class = "form-select form-select-sm ca-grp-summary"),
-    htmltools::tags$div(class = "ca-grp-menu", lapply(choices, function(ch)
+    htmltools::tags$div(class = "ca-grp-menu",
+      # every choice not taken by another group / none (interaction.js)
+      htmltools::tags$div(class = "ca-grp-bulk",
+        htmltools::tags$button(type = "button", class = "btn btn-link btn-sm ca-grp-all", "Select all"),
+        htmltools::tags$button(type = "button", class = "btn btn-link btn-sm ca-grp-none", "Clear")),
+      lapply(choices, function(ch)
       htmltools::tags$label(class = "ca-grp-opt",
         htmltools::tags$input(type = "checkbox", value = ch, checked = if (ch %in% items) NA),
         htmltools::tags$span(class = "ca-grp-opt-label", ch),
