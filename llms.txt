@@ -507,6 +507,22 @@ codeagent_client(chat, skills = list(
 ))
 ```
 
+### Staged R code (simulated data first)
+
+For data the model must not see,
+[`staged_r_tool()`](https://kaipingyang.github.io/codeagent/reference/staged_r_tool.md)
+is a restricted RunR: the model runs its code on simulated data
+(`stage = "sim"`, it sees the output), then the same code on the real
+data (`stage = "real"`, the user sees the result, the model only learns
+whether it worked). The host runs the code:
+
+``` r
+
+tool <- staged_r_tool(
+  run_sim  = function(code) my_worker_run(code, data = "simulated"),
+  run_real = function(code) my_worker_run(code, data = "real"))
+```
+
 ### Instructions and system prompt
 
 Instruction files follow Claude Code: with `setting_sources` including
@@ -1300,6 +1316,30 @@ Parallel agent coordination.
   : Reclaim tasks whose worker died mid-flight
 - [`board_watch()`](https://kaipingyang.github.io/codeagent/reference/board_watch.md)
   : Watch a task board for changes (event-driven coordinator engine)
+
+## Staged R code
+
+R code run on simulated data, then on the real data; the model never
+sees the real result.
+
+- [`staged_r_tool()`](https://kaipingyang.github.io/codeagent/reference/staged_r_tool.md)
+  : A tool that runs R code on simulated data first, then on the real
+  data
+
+- [`staged_r_check()`](https://kaipingyang.github.io/codeagent/reference/staged_r_check.md)
+  :
+
+  Check R code for
+  [`staged_r_tool()`](https://kaipingyang.github.io/codeagent/reference/staged_r_tool.md)
+
+- [`staged_r_allow()`](https://kaipingyang.github.io/codeagent/reference/staged_r_allow.md)
+  :
+
+  Default function allow list for
+  [`staged_r_tool()`](https://kaipingyang.github.io/codeagent/reference/staged_r_tool.md)
+
+- [`staged_r_error_class()`](https://kaipingyang.github.io/codeagent/reference/staged_r_error_class.md)
+  : Failure class of a real-data run
 
 ## Skills
 
