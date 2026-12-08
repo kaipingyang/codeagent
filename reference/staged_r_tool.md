@@ -17,7 +17,7 @@ staged_r_tool(
   run_real,
   allow = staged_r_allow(),
   max_real_failures = 3L,
-  name = "staged_r",
+  name = "StagedR",
   description = "",
   on_run = NULL
 )
