@@ -133,6 +133,14 @@ reference:
       - board_reclaim_stale
       - board_watch
 
+  - title: "Staged R code"
+    desc: "R code run on simulated data, then on the real data; the model never sees the real result."
+    contents:
+      - staged_r_tool
+      - staged_r_check
+      - staged_r_allow
+      - staged_r_error_class
+
   - title: "Skills"
     desc: "Skill discovery and loading."
     contents:
