@@ -209,6 +209,30 @@ Parallel agent coordination.
 - [`board_watch()`](https://kaipingyang.github.io/codeagent/reference/board_watch.md)
   : Watch a task board for changes (event-driven coordinator engine)
 
+## Staged R code
+
+R code run on simulated data, then on the real data; the model never
+sees the real result.
+
+- [`staged_r_tool()`](https://kaipingyang.github.io/codeagent/reference/staged_r_tool.md)
+  : A tool that runs R code on simulated data first, then on the real
+  data
+
+- [`staged_r_check()`](https://kaipingyang.github.io/codeagent/reference/staged_r_check.md)
+  :
+
+  Check R code for
+  [`staged_r_tool()`](https://kaipingyang.github.io/codeagent/reference/staged_r_tool.md)
+
+- [`staged_r_allow()`](https://kaipingyang.github.io/codeagent/reference/staged_r_allow.md)
+  :
+
+  Default function allow list for
+  [`staged_r_tool()`](https://kaipingyang.github.io/codeagent/reference/staged_r_tool.md)
+
+- [`staged_r_error_class()`](https://kaipingyang.github.io/codeagent/reference/staged_r_error_class.md)
+  : Failure class of a real-data run
+
 ## Skills
 
 Skill discovery and loading.
