@@ -35,13 +35,13 @@ NULL
     other   = "This answer failed. Please try again; if it keeps happening, contact the app's maintainers.",
     slow    = "The model is taking longer than usual -- it may be queueing. Your answer will appear here when it is ready."),
   zh = c(
-    busy    = "模型服务现在很忙（可能在排队或被限流），这次没有拿到回答。请等一两分钟再问一次。",
-    timeout = "模型服务长时间没有响应（等待超时），这次没有拿到回答。可能正在排队，请稍后再试；问题拆小一点也会更快。",
-    server  = "模型服务暂时出错（服务器返回错误），这次没有拿到回答。请稍后再试；如果一直这样，请联系应用的维护人。",
-    auth    = "连接模型服务的凭证有问题，暂时无法回答。请联系应用的维护人。",
-    network = "暂时连不上模型服务（网络问题），这次没有拿到回答。请稍后再试。",
-    other   = "这次回答失败了。请再试一次；如果反复出现，请联系应用的维护人。",
-    slow    = "模型响应比平时慢，可能正在排队。回答好了会显示在这里。")
+    busy    = "\u6a21\u578b\u670d\u52a1\u73b0\u5728\u5f88\u5fd9\uff08\u53ef\u80fd\u5728\u6392\u961f\u6216\u88ab\u9650\u6d41\uff09\uff0c\u8fd9\u6b21\u6ca1\u6709\u62ff\u5230\u56de\u7b54\u3002\u8bf7\u7b49\u4e00\u4e24\u5206\u949f\u518d\u95ee\u4e00\u6b21\u3002",
+    timeout = "\u6a21\u578b\u670d\u52a1\u957f\u65f6\u95f4\u6ca1\u6709\u54cd\u5e94\uff08\u7b49\u5f85\u8d85\u65f6\uff09\uff0c\u8fd9\u6b21\u6ca1\u6709\u62ff\u5230\u56de\u7b54\u3002\u53ef\u80fd\u6b63\u5728\u6392\u961f\uff0c\u8bf7\u7a0d\u540e\u518d\u8bd5\uff1b\u95ee\u9898\u62c6\u5c0f\u4e00\u70b9\u4e5f\u4f1a\u66f4\u5feb\u3002",
+    server  = "\u6a21\u578b\u670d\u52a1\u6682\u65f6\u51fa\u9519\uff08\u670d\u52a1\u5668\u8fd4\u56de\u9519\u8bef\uff09\uff0c\u8fd9\u6b21\u6ca1\u6709\u62ff\u5230\u56de\u7b54\u3002\u8bf7\u7a0d\u540e\u518d\u8bd5\uff1b\u5982\u679c\u4e00\u76f4\u8fd9\u6837\uff0c\u8bf7\u8054\u7cfb\u5e94\u7528\u7684\u7ef4\u62a4\u4eba\u3002",
+    auth    = "\u8fde\u63a5\u6a21\u578b\u670d\u52a1\u7684\u51ed\u8bc1\u6709\u95ee\u9898\uff0c\u6682\u65f6\u65e0\u6cd5\u56de\u7b54\u3002\u8bf7\u8054\u7cfb\u5e94\u7528\u7684\u7ef4\u62a4\u4eba\u3002",
+    network = "\u6682\u65f6\u8fde\u4e0d\u4e0a\u6a21\u578b\u670d\u52a1\uff08\u7f51\u7edc\u95ee\u9898\uff09\uff0c\u8fd9\u6b21\u6ca1\u6709\u62ff\u5230\u56de\u7b54\u3002\u8bf7\u7a0d\u540e\u518d\u8bd5\u3002",
+    other   = "\u8fd9\u6b21\u56de\u7b54\u5931\u8d25\u4e86\u3002\u8bf7\u518d\u8bd5\u4e00\u6b21\uff1b\u5982\u679c\u53cd\u590d\u51fa\u73b0\uff0c\u8bf7\u8054\u7cfb\u5e94\u7528\u7684\u7ef4\u62a4\u4eba\u3002",
+    slow    = "\u6a21\u578b\u54cd\u5e94\u6bd4\u5e73\u65f6\u6162\uff0c\u53ef\u80fd\u6b63\u5728\u6392\u961f\u3002\u56de\u7b54\u597d\u4e86\u4f1a\u663e\u793a\u5728\u8fd9\u91cc\u3002")
 )
 
 .model_error_lang <- function(lang) {
@@ -66,7 +66,7 @@ NULL
 #' model_error_message(err)
 #' @export
 model_error_message <- function(err, lang = "en") {
-  paste0("⚠️ ", .MODEL_ERROR_TEXT[[.model_error_lang(lang)]][[.model_error_kind(err)]])
+  paste0("\u26a0\ufe0f ", .MODEL_ERROR_TEXT[[.model_error_lang(lang)]][[.model_error_kind(err)]])
 }
 
 #' Busy / slow / failed-reply notices for a shinychat chat
