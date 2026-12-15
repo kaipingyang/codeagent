@@ -167,18 +167,18 @@ my_tool <- function(con, mode = "bypass") {
 - `mcptools` >= 1.0.2.9000（所有 MCP client/server 入口的最低安全版本）
 - `httr2` 1.3.0（保持稳定版）
 
-**当前个人默认开发环境（2026-11-25）：**
+**当前个人默认开发环境（2026-12-15）：**
 
 个人库：`/home/kaiping.yang/R/x86_64-pc-linux-gnu-library/4.4`。
 
-- `ellmer` 0.5.2.9000 @ `602867c456e85f7ab59ad69859f6562679e52f34`
-- `btw` 1.5.0.9000 @ `df0f3d345829664d1a483063279896c0777e9f96`
+- `ellmer` 0.5.2.9000 @ `62038a38bd0bc832af792e36902dcb5fb37046ae`
+- `btw` 1.5.1.9000 @ `e7afd8cf36ab7241875b7c81378dbbfb8d47a26b`
 - `shinychat` 0.5.0.9000 @ `2a1d456cb640692d58a51c8f58d87df8aa043d39`（monorepo：`posit-dev/shinychat/pkg-r`）
-- `shiny` 1.15.0.9000 @ `4f2217e332c9c346295b860997612dafb5e7f319`
+- `shiny` 1.16.0.9000 @ `44441410d0ba7898a7131e5b5d381773a53e09e6`
 - `bslib` 0.12.0.9000 @ `20b165f78ca479ffdcf5314a959dcf6f5e64ab10`
-- `mcptools` 1.0.3.9000 @ `714803bdfce903707a27d9c4740591d87f601aae`
+- `mcptools` 1.0.3.9000 @ `7166d06c94914a2ff3a66ae26cfec6fce9cae7f5`
 - `Rapp` 0.4.1.9000 @ `489655f24945042791ddb083d0d5518c4a905d9f`
-- `httr2` 1.3.0.9000 @ `74e3eec77263fd6e339095a1164e0a4af8df5ea0`
+- `httr2` 1.3.0.9000 @ `ee2888c280f73a8c2f553ca99758db892e95c604`
 - `coro` 1.1.0.9000 @ `a8efdec66ec547e4697c78286135255429c326ae`（修复每次请求的 JIT 重编译，约 0.9s/请求；CRAN 1.1.0 未含 r-lib/coro#72）
 
 普通R环境直接使用该个人库，不依赖`/tmp` candidate或硬编码`.libPaths()`。

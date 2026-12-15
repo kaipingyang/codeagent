@@ -1,5 +1,11 @@
 # codeagent (development version)
 
+* Upstream packages updated to their current GitHub HEADs: ellmer, btw 1.5.1,
+  shiny 1.16.0, mcptools (MCP 2.0 support, stdio responses matched to their
+  requests) and httr2 (including a faster `unobfuscate()` for large request
+  bodies, r-lib/httr2#926). shinychat stays at its pinned commit until its
+  breaking history changes are adopted.
+
 * `staged_r_tool(run_sim, run_real)` (tool `StagedR`): a restricted counterpart of RunR for data
   the model must not see. Code is checked against an allow list
   (`staged_r_allow()`, `staged_r_check()`: no files, processes, eval,
