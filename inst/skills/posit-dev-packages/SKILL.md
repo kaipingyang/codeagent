@@ -10,18 +10,18 @@ metadata:
 ## 安装当前已验收GitHub HEAD
 
 先重新查询各仓库HEAD；确认后用完整SHA安装，且只更新`Depends`、`Imports`、
-`LinkingTo`运行时依赖，不批量升级无关CRAN包。2026-11-25 manifest：
+`LinkingTo`运行时依赖，不批量升级无关CRAN包。2026-12-15 manifest：
 
 ```r
 refs <- c(
-  "tidyverse/ellmer@602867c456e85f7ab59ad69859f6562679e52f34",
-  "posit-dev/btw@df0f3d345829664d1a483063279896c0777e9f96",
+  "tidyverse/ellmer@62038a38bd0bc832af792e36902dcb5fb37046ae",
+  "posit-dev/btw@e7afd8cf36ab7241875b7c81378dbbfb8d47a26b",
   "posit-dev/shinychat/pkg-r@2a1d456cb640692d58a51c8f58d87df8aa043d39",
-  "rstudio/shiny@4f2217e332c9c346295b860997612dafb5e7f319",
+  "rstudio/shiny@44441410d0ba7898a7131e5b5d381773a53e09e6",
   "rstudio/bslib@20b165f78ca479ffdcf5314a959dcf6f5e64ab10",
-  "posit-dev/mcptools@714803bdfce903707a27d9c4740591d87f601aae",
+  "posit-dev/mcptools@7166d06c94914a2ff3a66ae26cfec6fce9cae7f5",
   "r-lib/Rapp@489655f24945042791ddb083d0d5518c4a905d9f",
-  "r-lib/httr2@74e3eec77263fd6e339095a1164e0a4af8df5ea0",
+  "r-lib/httr2@ee2888c280f73a8c2f553ca99758db892e95c604",
   "r-lib/coro@a8efdec66ec547e4697c78286135255429c326ae"
 )
 pak::pkg_install(refs, upgrade = TRUE, ask = FALSE,
@@ -63,14 +63,14 @@ pak::pak(c(
 当前个人默认开发环境使用以下完整manifest；0.2.0 shared library保持上方历史
 基线，不得被普通开发安装覆盖：
 
-- `ellmer` 0.5.2.9000 @ `602867c456e85f7ab59ad69859f6562679e52f34`
-- `btw` 1.5.0.9000 @ `df0f3d345829664d1a483063279896c0777e9f96`
+- `ellmer` 0.5.2.9000 @ `62038a38bd0bc832af792e36902dcb5fb37046ae`
+- `btw` 1.5.1.9000 @ `e7afd8cf36ab7241875b7c81378dbbfb8d47a26b`
 - `shinychat` 0.5.0.9000 @ `2a1d456cb640692d58a51c8f58d87df8aa043d39`（monorepo：`posit-dev/shinychat/pkg-r`）
-- `shiny` 1.15.0.9000 @ `4f2217e332c9c346295b860997612dafb5e7f319`
+- `shiny` 1.16.0.9000 @ `44441410d0ba7898a7131e5b5d381773a53e09e6`
 - `bslib` 0.12.0.9000 @ `20b165f78ca479ffdcf5314a959dcf6f5e64ab10`
-- `mcptools` 1.0.3.9000 @ `714803bdfce903707a27d9c4740591d87f601aae`
+- `mcptools` 1.0.3.9000 @ `7166d06c94914a2ff3a66ae26cfec6fce9cae7f5`
 - `Rapp` 0.4.1.9000 @ `489655f24945042791ddb083d0d5518c4a905d9f`
-- `httr2` 1.3.0.9000 @ `74e3eec77263fd6e339095a1164e0a4af8df5ea0`
+- `httr2` 1.3.0.9000 @ `ee2888c280f73a8c2f553ca99758db892e95c604`
 - `coro` 1.1.0.9000 @ `a8efdec66ec547e4697c78286135255429c326ae`（CRAN 1.1.0 每次调用生成器都触发 JIT 全量重编译，单次模型请求多约 0.9s；r-lib/coro#72 已修，未发 CRAN）
 
 普通运行不依赖`/tmp` candidate。exact shinychat的官方tool结果取值是
