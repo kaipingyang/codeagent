@@ -108,8 +108,8 @@ launch <- function(layout, shield) {
 
 # --- the browser --------------------------------------------------------------
 
-js <- function(b, expr) {
-  r <- b$Runtime$evaluate(expr, returnByValue = TRUE, awaitPromise = TRUE)
+js <- function(b, expr, timeout = 10) {
+  r <- b$Runtime$evaluate(expr, returnByValue = TRUE, awaitPromise = TRUE, timeout_ = timeout)
   if (!is.null(r$exceptionDetails))
     fail("JS error: ", r$exceptionDetails$exception$description %||% r$exceptionDetails$text)
   r$result$value
@@ -272,12 +272,8 @@ check_tool_error <- function(b, layout, shield, app) {
                      layout, ": the tool error reached the page under a Data Shield")
   send_and_wait(b, "after the boom", paste(layout, "next message after a throwing tool"))
   if (identical(layout, "dsh")) {
-    # The last exchange settles (candidate -> valid) after a later flush.
-    deadline <- Sys.time() + 20
-    while (!checkpoints_valid(app) && Sys.time() < deadline) {
-      js(b, "Shiny.setInputValue('ca_e2e_ping', Math.random()); true")
-      Sys.sleep(0.5)
-    }
+    # Settled as the stream drained: no later flush needed.
+    Sys.sleep(1)
     assert(checkpoints_valid(app), layout, ": an exchange without a valid checkpoint")
     invisible(b$Page$reload())
     wait_for(b, sprintf("%s?.textContent.includes('please boom') && %s.textContent.includes('after the boom')",
@@ -286,6 +282,37 @@ check_tool_error <- function(b, layout, shield, app) {
                        layout, ": the tool error came back on reload")
     wait_for(b, composer_ready, paste(layout, "composer after reload"))
   }
+}
+
+# The page closes the moment the reply is shown: the last exchange is still
+# saved as a valid checkpoint (with codeagent's values), and a fresh browser
+# session reopens and continues it. Returns the new browser session.
+check_close_after_reply <- function(b, app, layout) {
+  before <- n_replies(b)
+  send(b, "close right after this reply")
+  shown <- js(b, sprintf(paste0(
+    "new Promise(res => { const t = setInterval(() => { if ((%s) > %d) { clearInterval(t); res(true) } }, 20);",
+    " setTimeout(() => { clearInterval(t); res(false) }, 60000) })"), REPLIES, before), timeout = 70)
+  assert(isTRUE(shown), layout, ": no reply before closing")
+  b$close()
+  # No page is connected now, so nothing can trigger a flush: the server
+  # itself must conclude and settle the exchange (a long conversation takes a
+  # few seconds to capture).
+  deadline <- Sys.time() + 30
+  while (!checkpoints_valid(app) && Sys.time() < deadline) Sys.sleep(0.5)
+  assert(checkpoints_valid(app), layout, ": closing right after the reply left a candidate checkpoint")
+  values_ok <- all(vapply(list.files(file.path(app$root, "home"), pattern = "^record\\.json$",
+                                     recursive = TRUE, full.names = TRUE, all.files = TRUE), function(f) {
+    txt <- paste(readLines(f, warn = FALSE), collapse = "")
+    grepl("codeagent_session_id", txt, fixed = TRUE)
+  }, logical(1L)))
+  assert(values_ok, layout, ": codeagent's values missing from the saved conversation")
+  b <- open_page(app)
+  wait_for(b, sprintf("%s?.textContent.includes('close right after this reply')", MSGS),
+           paste(layout, "fresh session reopens the closed conversation"), 60)
+  wait_for(b, composer_ready, paste(layout, "composer in the fresh session"))
+  send_and_wait(b, "continue after the close", paste(layout, "continue the reopened conversation"))
+  b
 }
 
 # A failed request (HTTP error at the start, transport error mid-stream) is
@@ -323,6 +350,7 @@ for (layout in layouts) {
       }
       check_tool_error(b, layout, shield, app)
       check_request_failure(b, layout, shield)
+      if (identical(layout, "dsh")) b <- check_close_after_reply(b, app, layout)
       "ok"
     }, error = function(e) conditionMessage(e))
     if (!is.null(b)) try(b$close(), silent = TRUE)
