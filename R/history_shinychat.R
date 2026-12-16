@@ -97,12 +97,33 @@ NULL
             list(message = message, call = NULL))
 }
 
+# End the exchange a turn's stream answers as failed (Retry offered), after
+# the stream showed codeagent's own message. A stream that throws would do
+# the same, but shinychat then also shows the error in a notification, with
+# the raw message unless shiny.sanitize.errors is on; so the stream closes
+# its display and reports the failure to the owner itself, as shinychat's
+# own failure path does, and then ends normally. Falls back to throwing.
+.history_fail_exchange <- function(session, ownership, id = "chat") {
+  ok <- tryCatch({
+    code <- .shinychat_internal(if (isTRUE(ownership$streamed()))
+      "HIST_V2_ERROR_STREAM_TERMINAL" else "HIST_V2_ERROR_STREAM_START")
+    shinychat::chat_append_message(id, list(role = "assistant", content = ""),
+                                   chunk = "end", operation = "append", session = session)
+    ownership$set_open(FALSE)
+    ownership$owner$on_response_error(code, ownership = ownership)
+    TRUE
+  }, error = function(e) FALSE)
+  if (!isTRUE(ok)) stop(.history_request_failed())
+  invisible(TRUE)
+}
+
 # The answer to an input admitted while a reply is still running: a message,
-# then a failure, so the exchange is recorded as failed (Retry offered).
-.history_busy_answer <- function() {
+# then the exchange fails (Retry offered).
+.history_busy_answer <- function(session, ownership) {
   coro::generator(function() {
     yield("A reply is still running; retry this message when it has finished.")
-    stop(.history_request_failed("A reply was still running."))
+    .history_fail_exchange(session, ownership)
+    invisible(NULL)
   })()
 }
 

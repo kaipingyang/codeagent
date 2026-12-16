@@ -79,9 +79,26 @@ test_that("a turn closes with the reply, the request-failed message, or nothing 
 })
 
 test_that("an input admitted while a reply runs is answered and recorded as failed", {
-  g <- .history_busy_answer()
+  failed <- NULL
+  receipt <- list(streamed = function() TRUE, set_open = function(open) NULL,
+                  owner = list(on_response_error = function(error, ownership) failed <<- error))
+  g <- .history_busy_answer(shiny::MockShinySession$new(), receipt)
   first <- g()
   expect_match(first, "still running", fixed = TRUE)
-  second <- tryCatch(g(), error = function(e) e)
-  expect_s3_class(second, "codeagent_request_failed")
+  g()                                   # then the exchange fails, without throwing
+  expect_false(is.null(failed))
+})
+
+test_that("a failed exchange is reported to the owner, not thrown", {
+  calls <- list()
+  receipt <- list(
+    streamed = function() TRUE,
+    set_open = function(open) calls$open <<- open,
+    owner = list(on_response_error = function(error, ownership) calls$error <<- error))
+  session <- shiny::MockShinySession$new()
+  expect_true(.history_fail_exchange(session, receipt))
+  expect_false(calls$open)
+  expect_identical(calls$error, utils::getFromNamespace("HIST_V2_ERROR_STREAM_TERMINAL", "shinychat"))
+  broken <- list(streamed = function() stop("x"))
+  expect_error(.history_fail_exchange(session, broken), class = "codeagent_request_failed")
 })

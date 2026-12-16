@@ -137,19 +137,33 @@ test_that("a stopped exchange is captured only when the last user turn is the ty
 # generator reads the model stream to its end after Stop without yielding.
 # tests/e2e/verify-shinychat-history.R checks Stop -> next message -> Retry.
 
-test_that("history records hold only JSON: codeagent's tool results survive", {
-  # shinychat writes the Chat's turns as JSON. A classed display object (its
-  # own tool_result_display()) or a tag in `extra` would fail every save;
-  # codeagent's result normalizer records plain lists and HTML strings.
+test_that("recorded turns: what shinychat's capture accepts, and what codeagent records", {
+  # shinychat (#503) compares and validates recorded turns through
+  # serializeJSON()/unserializeJSON(): its own classed display and plain tags
+  # now survive; values with closures (bslib cards, tagFunction(), widgets)
+  # still do not, and a POSIXlt overflows its external-pointer scan.
+  # codeagent's normalizer records those as static HTML / POSIXct.
   skip_if_old_shinychat()
-  roundtrip <- sc("hist_v2_json_roundtrip")
-  raw <- ellmer::ContentToolResult("x", extra = list(
-    display = shinychat::tool_result_display(title = "t", html = htmltools::tags$b("x"))))
-  expect_error(roundtrip(ellmer::contents_record(raw)))
-  safe <- .record_safe_extra(raw)
-  expect_no_error(roundtrip(ellmer::contents_record(safe)))
-  expect_false(inherits(safe@extra$display, "shinychat_tool_result_display"))
-  expect_identical(as.character(safe@extra$display$html), "<b>x</b>")
+  capture <- function(extra) {
+    res <- ellmer::ContentToolResult("x", extra = extra,
+                                     request = ellmer::ContentToolRequest("r", "T", list()))
+    sc("hist_v2_turns_entry_for")(NULL, list(ellmer::contents_record(ellmer::Turn("user", list(res)))))
+  }
+  expect_no_error(capture(list(display = shinychat::tool_result_display(
+    title = "t", html = htmltools::tags$b("x")))))
+  hooks <- list(display = list(html = htmltools::tagFunction(function() htmltools::tags$i("y"))))
+  expect_error(capture(hooks), "Could not preserve")
+  res <- .record_safe_extra(ellmer::ContentToolResult("x", extra = c(hooks, list(
+    when = as.POSIXlt("2026-01-01", tz = "UTC")))))
+  expect_no_error(capture(res@extra))
+  expect_s3_class(res@extra$when, "POSIXct")
+  # a thrown tool error is recorded as its message
+  thrown <- ellmer::ContentToolResult(error = simpleError("tool exploded"),
+                                      request = ellmer::ContentToolRequest("r", "T", list()))
+  client <- ellmer::chat_anthropic(model = "claude-sonnet-4-6")
+  client$set_turns(list(ellmer::Turn("user", "go"), ellmer::Turn("user", list(thrown))))
+  rec <- sc("get_turns_recorded")(client)
+  expect_identical(rec[[2]]$props$contents[[1]]$props$error, "tool exploded")
 })
 
 test_that("save callbacks must return the values list (codeagent's does)", {
@@ -161,4 +175,22 @@ test_that("save callbacks must return the values list (codeagent's does)", {
     codeagent_session_id = "00000000-0000-4000-8000-000000000000",
     codeagent_genui = list(schema = "s", trace = list(list(id = "a")))))
   expect_identical(values$codeagent_history, 2L)
+})
+
+test_that("a failed exchange can be concluded without a throwing stream", {
+  # .history_fail_exchange(): a stream that throws makes chat_append_stream()
+  # also show shiny::showNotification() with the error; codeagent shows its
+  # own message, closes the display and reports the failure as shinychat's
+  # failure path does.
+  skip_if_old_shinychat()
+  expect_match(paste(deparse(shinychat:::chat_append_stream), collapse = "\n"),
+               "shiny::showNotification", fixed = TRUE)
+  expect_match(paste(deparse(sc("settle_failed_ownership")), collapse = "\n"),
+               "ownership$owner$on_response_error(error, ownership = ownership)", fixed = TRUE)
+  expect_identical(names(formals(sc("HistoryOwnerV2")$public_methods$on_response_error)),
+                   c("error", "ownership"))
+  expect_type(sc("HIST_V2_ERROR_STREAM_TERMINAL"), "character")
+  expect_type(sc("HIST_V2_ERROR_STREAM_START"), "character")
+  expect_true(all(c("id", "msg", "operation", "chunk", "session") %in%
+                    names(formals(shinychat::chat_append_message))))
 })

@@ -352,7 +352,7 @@ server_chat <- function(input, output, session, chat, settings,
       fin$suggested <- closing$suggested
       for (x in closing$show) yield(x)
       # History records the exchange as failed and offers Retry.
-      if (isTRUE(closing$fail)) stop(.history_request_failed())
+      if (isTRUE(closing$fail)) .history_fail_exchange(session, ownership)
       # The generator's last value reaches chat_append() like a chunk: end on
       # NULL.
       invisible(NULL)
@@ -449,7 +449,7 @@ server_chat <- function(input, output, session, chat, settings,
       # The owner already admitted it: answer, and record it as failed so the
       # user can Retry it once the running reply finished.
       if (!is.null(ownership)) {
-        .busy_p <- .show_turn(session, .history_busy_answer(), ownership)
+        .busy_p <- .show_turn(session, .history_busy_answer(session, ownership), ownership)
       }
       return(invisible(FALSE))
     }
