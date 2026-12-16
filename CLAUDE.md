@@ -173,7 +173,9 @@ my_tool <- function(con, mode = "bypass") {
 
 - `ellmer` 0.5.2.9000 @ `62038a38bd0bc832af792e36902dcb5fb37046ae`
 - `btw` 1.5.1.9000 @ `e7afd8cf36ab7241875b7c81378dbbfb8d47a26b`
-- `shinychat` 0.5.1.9000 @ `8c75bd0ecc4bc9cca95901c1f813a8397d911eb3`（monorepo：`posit-dev/shinychat/pkg-r`）
+- `shinychat` 0.5.1.9000 @ `eaed094a06e94cbb8d0277ef3d5b0317f7cafc71`（monorepo：`posit-dev/shinychat/pkg-r`）
+  - 这是上游**未合并** PR posit-dev/shinychat#503（修 #496：history 规范化比较 turn 改用 `serializeJSON()`，抛错的工具调用存成消息）的 head；#503 合并后必须重新 pin 到合并后的 commit。
+  - 部署到 Posit Connect 的应用从镜像仓库 `kaipingyang/shinychat-pkg-r-mirror` 安装 shinychat（Connect 的 packrat 装不了 monorepo 子目录）；镜像仓库不在本仓库维护范围，不要改它。
 - `shiny` 1.16.0.9000 @ `44441410d0ba7898a7131e5b5d381773a53e09e6`
 - `bslib` 0.12.0.9000 @ `20b165f78ca479ffdcf5314a959dcf6f5e64ab10`
 - `mcptools` 1.0.3.9000 @ `7166d06c94914a2ff3a66ae26cfec6fce9cae7f5`
