@@ -32,21 +32,21 @@
                      null = "null", na = "null", digits = NA, POSIXt = "ISO8601"),
     error = function(e) NULL)
   if (is.null(encoded))
-    return(.artifact_tool_result(
+    return(.record_safe_extra(.artifact_tool_result(
       "[Error] Tool returned a complex value that could not be safely serialized.",
       kind = "error", status = "error", icon = "exclamation-triangle",
       title = "Tool result unavailable",
-      payload = list(message = "Complex tool result could not be serialized.")))
+      payload = list(message = "Complex tool result could not be serialized."))))
 
   text <- as.character(encoded)
   if (is.data.frame(value)) {
-    return(.artifact_tool_result(
+    return(.record_safe_extra(.artifact_tool_result(
       text, kind = "table", icon = "table", title = "Table result",
-      payload = list(df = value), value_preview = .tool_display_preview(text)))
+      payload = list(df = value), value_preview = .tool_display_preview(text))))
   }
-  .artifact_tool_result(
+  .record_safe_extra(.artifact_tool_result(
     text, kind = "text", icon = "braces", title = "Structured result",
-    payload = list(text = text), value_preview = .tool_display_preview(text))
+    payload = list(text = text), value_preview = .tool_display_preview(text)))
 }
 
 # A ContentToolResult whose @value is a list / data frame / vector reaches the
@@ -123,8 +123,9 @@
 # own tool_result_display() object), a tag, or a component that carries render
 # hooks (bslib::card(), tagFunction(), widgets) fails every later save of that
 # conversation. Such objects in `extra` are rendered to static HTML strings
-# (keeping their dependencies) and classed lists become plain lists; strings
-# and data frames are left as they are. shinychat accepts a plain-list display.
+# (keeping their dependencies) and the display object becomes a plain list;
+# strings, data frames and other classed values are left as they are.
+# shinychat accepts a plain-list display.
 .record_safe_extra <- function(result) {
   extra <- tryCatch(result@extra, error = function(e) NULL)
   if (!length(extra)) return(result)
@@ -139,7 +140,10 @@
       is.function(x)) return(.static_html(x) %||% htmltools::HTML(""))
   if (is.environment(x)) return(NULL)
   if (is.list(x) && !is.data.frame(x)) {
-    if (!is.null(oldClass(x))) x <- unclass(x)
+    # shinychat's display object only: other classed lists (POSIXlt, ...)
+    # are left as they are, with jsonlite's encoding of their class.
+    if (inherits(x, "shinychat_tool_result_display")) x <- unclass(x)
+    else if (!is.null(oldClass(x))) return(x)
     for (i in seq_along(x)) if (!is.null(x[[i]])) x[i] <- list(.record_safe(x[[i]]))
   }
   x
