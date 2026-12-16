@@ -7,6 +7,16 @@
   the mirror repository kaipingyang/shinychat-pkg-r-mirror, because Posit
   Connect's packrat cannot install a monorepo subdirectory.
 
+* A conversation left by an R process that died mid-turn opens usable
+  instead of read-only: a reply that finished but was not settled opens
+  normally; a reply that was interrupted opens as failed with Retry once
+  its last write is older than `stale_after` seconds (default 600;
+  `codeagent_history_options(stale_after =)` or
+  `options(codeagent.history_stale_after =)`). A fresher one may still be
+  answered by another process and keeps shinychat's read-only view. The
+  repair happens when a record is read; an exchange this process is
+  answering is never touched.
+
 * History writes codeagent makes itself (concluding a closed page's
   exchange, settling it, recording a failed exchange, the canvas snapshot)
   now report a failure in the server log with its cause instead of failing

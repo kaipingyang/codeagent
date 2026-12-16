@@ -29,6 +29,7 @@ Code: `R/history_shinychat.R` (wiring), `R/server_chat.R` (turn stream),
 | 13 | `private$settle_response()` | `(node_id, record_id)` | Settle a concluded exchange in the tick its stream drained: shinychat waits for the next flush, which a page closed right after the reply never gets, leaving the last exchange a candidate that cannot be continued. | `priv$settle_response(ownership$exchange_id, owner$record@id)` |
 | 14 | `private$capture_values()`, `private$store$put()`, `hist_v2_detach_record()`, `hist_v2_has_children()` | `(record, node_id)`, `(partition, snapshot)`, `(record)`, `(record, node_id)` | The same settlement when the page already closed (the owner settles only an open session): capture values, mark valid, write to the store. | `priv$store$put(owner$partition, hist_v2_detach_record(captured))` |
 | 14b | `private$conclude_exchange()` + `private$phases$responding` | `(node_id, status, error, client, ownership, turns, turns_entry)` | A page closed after the reply was shown but before the stream's promise chain ended: the receipt is no longer current (session closed) and the owner never concludes the exchange (stays `pending`). codeagent concludes it through a stand-in receipt (`client`, `partial`, `current = TRUE`, `finish`). | `priv$conclude_exchange(node_id, "ok", NULL, ownership$client, list(client = ownership$client, partial = ownership$partial, current = function() TRUE, finish = function() NULL))` |
+| 14c | `resolve_store()` + stored record fields (`schema_version`, `id`, `updated_at`, `active_leaf`, `response_count`, `nodes[[id]]$status/checkpoint/input/error`) | `(store)`; schema-2 record list | Repair a stale tail left by a dead R process when a record is read: codeagent wraps the resolved store (`.HistoryRepairStore`) and edits the plain list before the owner parses it -- `ok`+`candidate` -> `valid`; `pending` older than `stale_after` (`updated_at`) -> `error`/`invalid`, which restores selected with Retry. The owner calls only `list/get/put/delete` on a store. | `options$store <- .HistoryRepairStore$new(resolve_store(options$store), 600)` |
 | 15 | `send_chat_action()` | `(id, action, html_deps, session)` | Tell a `chat_ui(history = TRUE)` there is no owner (`history_update`, `enabled = FALSE`), as `chat_server(history = FALSE)` does, so the send box is not locked forever. | `send_chat_action("chat", list(type = "history_update", enabled = FALSE, conversations = list(), active_id = NULL), session = session)` |
 | 16 | `user_input_contents()` | `(value, session, name)` | Decode a raw `{text, attachments}` wire value from older builds (compatibility only). | `user_input_contents(input$chat_user_input)` |
 
@@ -63,3 +64,28 @@ test, candidates for the same upstream request):
   notifies "Could not settle conversation". codeagent therefore adds a
   notification only for what shinychat cannot see (a canvas snapshot that
   failed) and logs the cause of its own writes.
+  codeagent repairs the stale tail on read (#14c) where it is safe; a fresh
+  `pending` tail (possibly still answered by another process) keeps this view.
+- An `error`/`invalid` leaf shows shinychat's generic text ("The response
+  could not be completed ... Retry or edit your message"), not the error
+  message codeagent stores ("The reply was interrupted."), and it denies
+  typed follow-up until Retry or Edit.
+
+## Upstream requests
+
+- A public API for apps that run their own chat loop: everything in the
+  table above.
+- An interrupted last exchange (the process died mid-reply or before
+  settling) should open as a failed exchange with Retry -- or, when the reply
+  and model context are complete, as a normal one -- instead of making the
+  whole conversation read-only. A record has no owner liveness marker, so
+  codeagent has to guess "stale" from `updated_at` and a threshold; a
+  heartbeat or owner lease in the record would make this exact.
+- Settle an exchange in the tick it concludes (or request the flush for
+  every source, not only slash), and let `save_on_disconnect` save a
+  candidate leaf.
+- Conclude an exchange whose page closed before its stream's promise chain
+  ended (the receipt stops being current with the session).
+- A way to end a bound stream as failed without the raw-error notification.
+- Accept values with closures (render the HTML) and do not recurse forever on
+  a `POSIXlt` in the recorded-turn check.

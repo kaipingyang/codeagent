@@ -729,7 +729,11 @@ conversations partitioned by user and titled by their first message (no extra
 model call). `codeagent_app(ui_layout = "dsh")` uses it. Its `max_store_mb`
 defaults to `NULL` (no limit). Conversations saved by earlier codeagent
 versions through the session-log store are not listed there; they remain in
-the session log (`list_sessions()`, `codeagent run --resume`).
+the session log (`list_sessions()`, `codeagent run --resume`). If the R
+process dies mid-turn, the conversation reopens usable: a finished but
+unsettled reply normally, an interrupted one as failed with Retry once it is
+older than `stale_after` seconds (`codeagent_history_options(stale_after =)`,
+or `options(codeagent.history_stale_after =)` for any store; default 600).
 
 **codeagent's own list**: put `codeagent_sessions_ui()` in the page (a sidebar,
 an accordion) and pass `history = "codeagent"` to `codeagent_server()`. Users see
