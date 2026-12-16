@@ -21,7 +21,8 @@
                             paste0("[Error] Tool returned a rejected promise: ",
                                    conditionMessage(e))
                           }))
-  if (.is_ellmer_content(value)) return(.mark_tool_result(.encode_tool_result_value(value)))
+  if (.is_ellmer_content(value))
+    return(.record_safe_extra(.mark_tool_result(.encode_tool_result_value(value))))
   if (is.list(value) && length(value) &&
       all(vapply(value, .is_ellmer_content, logical(1L)))) return(value)
   if (!is.list(value) && !is.data.frame(value)) return(value)
@@ -117,16 +118,31 @@
   invisible(chat)
 }
 # A tool result is recorded with the conversation (session log, shinychat
-# history). A host card built from components that carry render hooks
-# (bslib::card(), tagFunction(), widgets) holds functions, which cannot be
-# recorded: every later save of that conversation failed. Such objects in
-# `extra` are rendered to static HTML here, keeping their dependencies; plain
-# tags and strings are left as they are.
+# history). shinychat's history writes the Chat's turns as JSON, which only
+# plain lists, vectors and HTML strings survive: a classed list (shinychat's
+# own tool_result_display() object), a tag, or a component that carries render
+# hooks (bslib::card(), tagFunction(), widgets) fails every later save of that
+# conversation. Such objects in `extra` are rendered to static HTML strings
+# (keeping their dependencies) and classed lists become plain lists; strings
+# and data frames are left as they are. shinychat accepts a plain-list display.
 .record_safe_extra <- function(result) {
   extra <- tryCatch(result@extra, error = function(e) NULL)
-  if (!length(extra) || !.holds_closure(extra)) return(result)
-  result@extra <- .static_html(extra)
+  if (!length(extra)) return(result)
+  safe <- .record_safe(extra)
+  if (!identical(safe, extra)) result@extra <- safe
   result
+}
+
+.record_safe <- function(x) {
+  if (is.null(x)) return(x)
+  if (inherits(x, c("shiny.tag", "shiny.tag.list", "shiny.tag.function", "htmlwidget")) ||
+      is.function(x)) return(.static_html(x) %||% htmltools::HTML(""))
+  if (is.environment(x)) return(NULL)
+  if (is.list(x) && !is.data.frame(x)) {
+    if (!is.null(oldClass(x))) x <- unclass(x)
+    for (i in seq_along(x)) if (!is.null(x[[i]])) x[i] <- list(.record_safe(x[[i]]))
+  }
+  x
 }
 
 .holds_closure <- function(x) {
@@ -139,8 +155,9 @@
 }
 
 .static_html <- function(x) {
-  if (!.holds_closure(x)) return(x)
-  if (inherits(x, c("shiny.tag", "shiny.tag.list", "shiny.tag.function", "htmlwidget")) ||
+  is_tag <- inherits(x, c("shiny.tag", "shiny.tag.list", "shiny.tag.function", "htmlwidget"))
+  if (!is_tag && !.holds_closure(x)) return(x)
+  if (is_tag ||
       is.function(x)) {
     r <- tryCatch(htmltools::renderTags(x), error = function(e) NULL)
     if (is.null(r)) return(htmltools::HTML(""))

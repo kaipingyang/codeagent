@@ -93,23 +93,36 @@ test_that("a host card holding render hooks is recorded as static HTML", {
   expect_true(.holds_closure(res@extra))
   out <- .normalize_tool_output(res)
   expect_false(.holds_closure(out@extra))
-  html <- out@extra$display$html$children[[1]]     # inside the result-id wrapper
+  html <- out@extra$display$html                   # a static HTML string
   expect_s3_class(html, "html")
   expect_match(as.character(html), "bslib-card", fixed = TRUE)
   expect_match(as.character(html), "id=\"x1\"", fixed = TRUE)
+  expect_match(as.character(html), "data-ca-result", fixed = TRUE)   # the result-id wrapper
   expect_true(length(htmltools::htmlDependencies(html)) > 0)
   expect_identical(out@extra$meta, list(button_id = "x1", n = 1L))      # untouched
-  # the conversation can be recorded (shinychat history / session log)
+  # the conversation can be recorded (shinychat history writes JSON)
   rec <- ellmer::contents_record(ellmer::Turn("user", list(out)))
   expect_type(jsonlite::serializeJSON(rec), "character")
+  expect_no_error(jsonlite::toJSON(rec, auto_unbox = TRUE, null = "null"))
 })
 
-test_that("results without render hooks are not touched", {
+test_that("plain tags and classed displays are recorded as JSON-safe values", {
   disp <- list(title = "t", html = htmltools::div(class = "a", "x"))
   res <- ellmer::ContentToolResult(value = "ok", extra = list(display = disp))
   out <- .normalize_tool_output(res)@extra$display
-  expect_identical(out$html$children[[1]], disp$html)     # only wrapped with the result id
+  expect_s3_class(out$html, "html")                       # tag -> HTML string
+  expect_match(as.character(out$html), "<div class=\"a\">x</div>", fixed = TRUE)
+  expect_match(as.character(out$html), "data-ca-result", fixed = TRUE)
   expect_identical(out$title, disp$title)
+  official <- ellmer::ContentToolResult(value = "ok", extra = list(
+    display = shinychat::tool_result_display(title = "t", markdown = "**m**"),
+    codeagent = list(payload = list(df = data.frame(a = 1:2)))))
+  safe <- .record_safe_extra(official)@extra
+  expect_null(oldClass(safe$display))                     # plain list shinychat accepts
+  expect_identical(safe$display$markdown, "**m**")
+  expect_s3_class(safe$codeagent$payload$df, "data.frame")  # data frames kept
+  expect_no_error(jsonlite::toJSON(ellmer::contents_record(ellmer::Turn("user", list(
+    .record_safe_extra(official)))), auto_unbox = TRUE, null = "null"))
 })
 
 test_that("tool results with an HTML card carry a result id for on_tool_open", {
