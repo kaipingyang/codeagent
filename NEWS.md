@@ -12,10 +12,18 @@
   the conversation. Everything a turn shows (tool cards, the gated reply,
   notes, block and request-failed messages, host suggestions) goes through one
   bound stream; the owner records the real model context (no presentation
-  copy). codeagent's session id and canvas are saved with each exchange;
-  records from earlier codeagent history continue from the session log. With
-  a Data Shield, `title = "auto"` is off. Tool results are recorded as plain
-  JSON (shinychat's history cannot write a classed display or a tag).
+  copy). The browser still gets only the gated display, but the history
+  store now holds the model's context like codeagent's session log (raw
+  replies, thinking, injected `<system-reminder>` context, the system
+  prompt) and every message as typed, including one the input gate blocked
+  -- before, a host store held only the gated presentation. codeagent's
+  session id and canvas are saved with each exchange; on open, Edit, Retry
+  and branch switch codeagent's current system prompt replaces the recorded
+  one, and opening another conversation resets the per-conversation state.
+  Records from earlier codeagent history continue from the session log when
+  opened. With a Data Shield, `title = "auto"` and title functions are off.
+  Tool results are recorded as plain JSON (shinychat's history cannot write
+  a classed display or a tag). Typeahead slash commands are exchanges too.
   The internals used are pinned by `tests/testthat/test-shinychat-contract.R`;
   `tests/e2e/verify-shinychat-history.R` checks all three layouts in Chromium.
 

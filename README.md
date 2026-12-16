@@ -694,16 +694,23 @@ Conversation history, two ways. **shinychat's history selector**: pass
 conversations in the chat itself, edit an earlier message or retry a failed /
 stopped reply (each makes a branch they can switch between), and a reload
 reopens the conversation. codeagent's own turn loop drives shinychat's
-history the way `chat_server()` does (shinychat 0.5.1.9000 or later): each
-exchange records what the user saw -- the Data Shield output gate applied,
-tool cards with gated arguments, no injected `<system-reminder>` -- and the
-model context it ended with (compaction included), so opening, editing or
-retrying continues from the right context. codeagent's session id and the
-canvas are saved with every exchange. With a Data Shield, `title = "auto"`
-is turned off (a model-written title would be unreviewed model output).
-`codeagent_chat_ui(history = FALSE)` (the default) never waits for a history
-owner, so pair `history = TRUE` only with `codeagent_server(history =
-shinychat::history_options(...))`.
+history the way `chat_server()` does (shinychat 0.5.1.9000 or later). The
+browser only gets what the user saw -- the Data Shield output gate applied,
+tool cards with gated arguments, no injected `<system-reminder>`. **The store
+holds more**, like codeagent's own session log: the model context each
+exchange ended with (raw replies before the output gate, thinking, the
+injected reminders with working directory, memories and `on_user_prompt`
+context, tool results, the system prompt) and every message exactly as typed
+or attached -- also one the Data Shield input gate then blocked or redacted.
+That is what lets opening, editing and retrying continue from the right
+context; keep the store server-side, where the session log may live.
+codeagent's session id and the canvas are saved with every exchange. With a
+Data Shield the title is the first user message (`title = "auto"` and a
+title function are turned off: they read the raw turns and are shown
+ungated); without one, an `"auto"` title is written by the model from the
+first exchange as recorded. `codeagent_chat_ui(history = FALSE)` (the
+default) never waits for a history owner; `codeagent_server()` without a
+shinychat history also releases a UI built with `history = TRUE`.
 
 ```r
 codeagent_chat_ui(greeting = "Hi!", history = TRUE)

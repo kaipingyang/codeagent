@@ -49,13 +49,24 @@ generative UI canvas; place \code{\link[=codeagent_canvas_ui]{codeagent_canvas_u
 \code{\link[shinychat:history_options]{shinychat::history_options()}} for shinychat's history (list, switch, new,
 rename, delete, Edit and Retry branches, restore on reload -- set
 \code{codeagent_chat_ui(history = TRUE)}); or \code{"codeagent"} for codeagent's own
-list (\code{\link[=codeagent_sessions_ui]{codeagent_sessions_ui()}}). With shinychat's history each exchange
-records what the user saw (Data Shield output gate applied, no injected
-context) and the model context it ended with (compaction included), so
-opening, editing or retrying continues from the right context; the
-session id of codeagent's session log (\code{\link[=save_session]{save_session()}}) and the canvas
-are saved with it. With a Data Shield, a \code{title = "auto"} option becomes
-\code{NULL} (the title would be unreviewed model output).}
+list (\code{\link[=codeagent_sessions_ui]{codeagent_sessions_ui()}}). With shinychat's history the browser is
+sent only what the user saw (Data Shield output gate applied, no injected
+context), but the store keeps the model's context too, as codeagent's own
+session log (\code{\link[=save_session]{save_session()}}) does: the model's turns as sent and
+received (raw text before the output gate, thinking, the injected
+\verb{<system-reminder>} blocks with working directory, memories and
+\code{on_user_prompt} context, tool results) and the system prompt, plus each
+message exactly as the user typed or attached it (also a message the
+input gate then blocked or redacted). That is what lets opening, editing
+or retrying continue from the right context. Put the store where the
+session log may live (server-side, per user). codeagent's session id and
+the canvas are saved with each exchange. With a Data Shield the title is
+the first user message: \code{title = "auto"} and a title function are
+turned off (they read the model's raw turns and are shown ungated).
+Without a shield, an \code{"auto"} title is written by the model from the
+first exchange as recorded, \verb{<system-reminder>} included. A chat UI
+built with \code{history = TRUE} is released when \code{history} is not a
+\code{\link[shinychat:history_options]{shinychat::history_options()}}.}
 
 \item{greeting}{With \code{history}: the greeting shown again on a new
 conversation (the one given to \code{\link[=codeagent_chat_ui]{codeagent_chat_ui()}}).}

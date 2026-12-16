@@ -29,7 +29,11 @@ A \code{\link[shinychat:history_options]{shinychat::history_options()}} for pers
 their Edit / Retry branches) are kept in a \link[shinychat:FileConversationStore]{shinychat::FileConversationStore}
 under codeagent's project directory (\verb{<codeagent home>/projects/<project>/ history/}), one partition per user. Opening a conversation continues the
 model from the context the history recorded; codeagent's session log
-(\code{\link[=save_session]{save_session()}}) is still written for each conversation.
+(\code{\link[=save_session]{save_session()}}) is still written for each conversation. Like the
+session log, the store holds the model's context (raw replies, thinking,
+injected \verb{<system-reminder>} context, the system prompt) and each message
+as typed, including one the Data Shield input gate blocked; the browser is
+only sent what the user saw (see \code{\link[=codeagent_server]{codeagent_server()}}).
 }
 \details{
 \code{codeagent_app(ui_layout = "dsh")} uses it. A deployed host app passes its
