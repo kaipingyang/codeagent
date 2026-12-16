@@ -691,11 +691,19 @@ Conversation history, two ways. **shinychat's history selector**: pass
 `history = shinychat::history_options(...)` to `codeagent_server()` (and
 `greeting =` with the greeting you gave the UI) and `history = TRUE` to
 `codeagent_chat_ui()`. Users list, open, start, rename and delete their
-conversations in the chat itself. The record holds what the user saw --
-the Data Shield output gate applied, tool cards with gated arguments, no
-injected `<system-reminder>` -- and compaction never shortens it; opening a
-conversation brings the model back to its saved context (codeagent's session
-log) and the canvas.
+conversations in the chat itself, edit an earlier message or retry a failed /
+stopped reply (each makes a branch they can switch between), and a reload
+reopens the conversation. codeagent's own turn loop drives shinychat's
+history the way `chat_server()` does (shinychat 0.5.1.9000 or later): each
+exchange records what the user saw -- the Data Shield output gate applied,
+tool cards with gated arguments, no injected `<system-reminder>` -- and the
+model context it ended with (compaction included), so opening, editing or
+retrying continues from the right context. codeagent's session id and the
+canvas are saved with every exchange. With a Data Shield, `title = "auto"`
+is turned off (a model-written title would be unreviewed model output).
+`codeagent_chat_ui(history = FALSE)` (the default) never waits for a history
+owner, so pair `history = TRUE` only with `codeagent_server(history =
+shinychat::history_options(...))`.
 
 ```r
 codeagent_chat_ui(greeting = "Hi!", history = TRUE)
@@ -706,16 +714,15 @@ codeagent_server(input, output, session, client,
   greeting = "Hi!")
 ```
 
-That is the setup for a **deployed app**: shinychat keeps its own records in
-the store you choose. For **personal use** -- one person (or a few accounts on
-one server) working in a project -- `codeagent_history_options(cwd)` gives the
-same history selector over codeagent's session log instead: every earlier
-session of the project is listed, no second copy of any conversation is
-written, renames and titles are kept in the log, and conversations are
-partitioned by user. `codeagent_app(ui_layout = "dsh")` uses it. Its
-`max_store_mb` defaults to `NULL`: shinychat deletes the oldest conversations
-above a size limit, which here would delete session logs, so a limit is only
-set when you pass one.
+That is the setup for a **deployed app**: shinychat keeps its records in the
+store you choose. For **personal use**, `codeagent_history_options(cwd)` gives
+the same history selector with a `FileConversationStore` under codeagent's
+project directory (`<CODEAGENT_HOME>/projects/<project>/history/`),
+conversations partitioned by user and titled by their first message (no extra
+model call). `codeagent_app(ui_layout = "dsh")` uses it. Its `max_store_mb`
+defaults to `NULL` (no limit). Conversations saved by earlier codeagent
+versions through the session-log store are not listed there; they remain in
+the session log (`list_sessions()`, `codeagent run --resume`).
 
 **codeagent's own list**: put `codeagent_sessions_ui()` in the page (a sidebar,
 an accordion) and pass `history = "codeagent"` to `codeagent_server()`. Users see

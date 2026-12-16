@@ -137,7 +137,7 @@ HEAD 仍不支持 `nav_insert()/nav_remove()`。
 | `chat_drawer_show()` | 可更新内容/标题后显示 | **采用**：tool result、file selection 自动打开 |
 | `chat_drawer_toggle()` | 切换 drawer 可见性 | **采用**：persistent Workspace toolbar button |
 | `chat_drawer_update()` | 更新内容/标题且不改变可见性 | **通过统一 wrapper 支持**；当前 reactive outputs 无需手动更新内容 |
-| `chat_enable_history()` | 多会话 history controller | **不采用**；会与 codeagent JSONL session、hooks 和 replay 双写 |
+| `chat_enable_history()` | 多会话 history controller | 0.5.1.9000 起 **defunct**；history 只由 `chat_server()` 接线，codeagent 以同样方式经内部 `enable_history()` 接线（`R/history_shinychat.R`） |
 | `chat_get_greeting()` | 查询当前 greeting | **暂不需要**；codeagent reset 流程不依赖 client round-trip 查询 |
 | `chat_greeting()` | static/dynamic greeting 配置 | **采用**：persistent codeagent greeting |
 | `chat_mod_server()` | 旧 module server | **不采用**；官方已 deprecated |
@@ -146,14 +146,14 @@ HEAD 仍不支持 `nav_insert()/nav_remove()`。
 | `chat_restore()` | 单会话 Shiny bookmarking | **不采用**；与 codeagent provider-preserving session restore 冲突 |
 | `chat_server()` | batteries-included stream/history/slash/client owner | **不采用**；会注册第二个 input observer并绕过 permission、compaction、hooks、Data Shield |
 | `chat_set_greeting()` | server 设置/流式/清除 greeting | **采用**：reset 后设置 persistent greeting |
-| `chat_sidebar()` | page_chat sidebar + optional native history | **不直接采用**；官方同样允许的 `bslib::sidebar()` 更适合现有 controls，history 明确由 codeagent 管理 |
+| `chat_sidebar()` | page_chat sidebar + optional native history | **dsh 采用**（`history = TRUE`，由 history owner 供数据）；classic/page_chat 用 `bslib::sidebar()` |
 | `chat_ui()` | embedded chat root | **采用**：classic layout；`page_chat()` 内部拥有 page_chat root |
 | `chat_ui_history()` | 独立原生 history selector | **不采用**；codeagent 有自己的 Sessions UI/schema |
 | `contents_shinychat()` | ellmer Content 到原生 chat UI | **采用**：lossless turn replay 与 tool card presentation |
 | `ContentSlashCommand()` | provider 看展开 text、replay 看原始 `/command args` | **采用**：skill prompt 在 Data Shield 和 reminder 后包装 |
 | `ConversationStore` | history backend 抽象 R6 | **不采用**；现有 codeagent append-only JSONL 与 mutation API |
-| `FileConversationStore` | shinychat 文件 history backend | **不采用**；无跨进程协调且 schema 与 codeagent session 不同 |
-| `history_options()` | history store/scope/title/restore 配置 | **不采用**；同上 |
+| `FileConversationStore` | shinychat 文件 history backend | **采用**：`codeagent_history_options()` 存于 `<project dir>/history/`（无跨进程协调，按用户分区） |
+| `history_options()` | history store/scope/title/restore 配置 | **采用**：`codeagent_server(history =)` 与 dsh；有 Data Shield 时 `title = "auto"` 改为 `NULL` |
 | `markdown_stream()` | chat 外 markdown streaming | **不用于主聊天**；`chat_append()` 才是聊天路径 |
 | `output_markdown_stream()` | chat 外 markdown stream UI | **不用于主聊天**；当前 Output panel 是 typed artifact renderer |
 | `page_chat()` | full-window、单 chat root page | **采用**：`ui_layout="page_chat"` |
