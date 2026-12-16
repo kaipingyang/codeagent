@@ -25,7 +25,8 @@
 # the start, transport error mid-stream) is shown once, as codeagent's
 # message, never also as a notification. With history the page may also be
 # closed the moment a reply is shown (saved, reopened, continued), and the R
-# process may die mid-reply (the conversation opens read-only; New chat works),
+# process may die mid-reply (the turn reopens as failed with Retry) or before a
+# reply was settled (the reply is shown, the conversation continues),
 # and a store that cannot be written is reported by a notification without its
 # cause.
 # With history (dsh) additionally: the reply is saved and restored on reload,
@@ -56,6 +57,8 @@ app_main <- function(port, layout, shield, libs, src, mock_url) {
   .libPaths(c(libs, .libPaths()))
   if (nzchar(src)) suppressMessages(devtools::load_all(src, quiet = TRUE))
   else library(codeagent)
+  # a conversation left by a dead process counts as interrupted after this
+  options(codeagent.history_stale_after = as.numeric(Sys.getenv("CODEAGENT_E2E_STALE_AFTER", "600")))
   dir.create("R", showWarnings = FALSE)
   writeLines(c("x <- 1:10", "mean(x)"), "R/demo.R")
   # One client per browser session (a Data Shield closes with its session).
@@ -98,7 +101,8 @@ launch <- function(layout, shield, again = NULL) {
                 src = src, mock_url = mock_url),
     stdout = log_file, stderr = paste0(log_file, ".stderr"),
     env = c(callr::rcmd_safe_env(), HOME = file.path(root, "home"),
-            CODEAGENT_HOME = file.path(root, "home", ".codeagent")),
+            CODEAGENT_HOME = file.path(root, "home", ".codeagent"),
+            CODEAGENT_E2E_STALE_AFTER = "3"),
     supervise = TRUE, wd = root)
   deadline <- Sys.time() + 180
   repeat {
@@ -325,29 +329,50 @@ check_close_after_reply <- function(b, app, layout) {
   b
 }
 
-# The R process dies while a reply streams. shinychat opens the conversation
-# as an interrupted, read-only view ("can be viewed but not continued",
-# New chat), the same as with chat_server(); New chat then works. Returns the
-# restarted app and a browser session on it.
+# The R process dies (a) while a reply streams, (b) after a reply but before
+# it was settled. The app restarts on the same origin, with the stale-tail
+# threshold at 3 seconds. (a): the interrupted turn opens as failed with
+# Retry; Retry answers it and the conversation continues. (b): the reply is
+# shown and the next message sends. Returns the restarted app and a page.
 check_crash_recovery <- function(b, app, layout, shield) {
+  restart <- function(app, b) {
+    try(b$close(), silent = TRUE)
+    app <- launch(layout, shield, again = app)
+    list(app = app, b = open_page(app))
+  }
+  # (a) mid-reply
   send(b, "now tell me slowly")
   wait_for(b, "!!document.querySelector('[aria-label=\"Stop generating\"]')",
            paste(layout, "slow reply streaming"))
   Sys.sleep(1)
   app$proc$kill()
-  try(b$close(), silent = TRUE)
-  app <- launch(layout, shield, again = app)
-  b <- open_page(app)
-  wait_for(b, "(document.querySelector('shiny-chat-container')?.innerText || '').includes('can be viewed but not continued')",
-           paste(layout, "interrupted conversation opens read-only"), 60)
-  assert(!grepl("now tell me slowly", js(b, sprintf("%s?.textContent || ''", MSGS)), fixed = TRUE),
-         layout, ": the interrupted exchange is shown")
-  clicked <- js(b, paste0("(() => { const btn = [...document.querySelectorAll('shiny-chat-container button')]",
-                          ".find(x => x.innerText.trim() === 'New chat'); if (!btn) return false; btn.click(); return true })()"))
-  assert(isTRUE(clicked), layout, ": no New chat button in the interrupted view")
-  wait_for(b, "!(document.querySelector('shiny-chat-container')?.innerText || '').includes('can be viewed but not continued')",
-           paste(layout, "New chat leaves the interrupted view"))
-  send_and_wait(b, "a new chat after the crash", paste(layout, "reply in a new chat after the crash"))
+  x <- restart(app, b); app <- x$app; b <- x$b
+  wait_for(b, sprintf("%s?.textContent.includes('now tell me slowly') && !!document.querySelector('.shiny-chat-retry-btn')", MSGS),
+           paste(layout, "interrupted reply opens as failed with Retry"), 60)
+  assert(!grepl("can be viewed but not continued", js(b, "document.querySelector('shiny-chat-container')?.innerText || ''"),
+                fixed = TRUE), layout, ": the interrupted conversation opened read-only")
+  before <- n_replies(b)
+  assert(click(b, ".shiny-chat-retry-btn"), layout, ": Retry not clickable")
+  wait_for(b, sprintf("(%s) > %d", REPLIES, before), paste(layout, "Retry answers the interrupted turn"), 90)
+  wait_for(b, composer_ready, paste(layout, "composer after Retry"))
+  send_and_wait(b, "continue after the crash", paste(layout, "conversation continues after the crash"))
+
+  # (b) after the reply, before it was settled: killed, then the last
+  # exchange is put back to the state such a crash leaves (candidate)
+  app$proc$kill()
+  f <- list.files(file.path(app$root, "home"), pattern = "^record\\.json$", recursive = TRUE,
+                  full.names = TRUE, all.files = TRUE)
+  f <- f[which.max(file.mtime(f))]
+  r <- jsonlite::fromJSON(f, simplifyVector = FALSE)
+  r$nodes[[r$active_leaf]]$checkpoint <- "candidate"
+  jsonlite::write_json(r, f, auto_unbox = TRUE, null = "null", digits = NA)
+  x <- restart(app, b); app <- x$app; b <- x$b
+  wait_for(b, sprintf("%s?.textContent.includes('continue after the crash')", MSGS),
+           paste(layout, "an unsettled reply opens with the reply shown"), 60)
+  assert(!grepl("can be viewed but not continued", js(b, "document.querySelector('shiny-chat-container')?.innerText || ''"),
+                fixed = TRUE), layout, ": the unsettled conversation opened read-only")
+  wait_for(b, composer_ready, paste(layout, "composer after reopening"))
+  send_and_wait(b, "after the unsettled reply", paste(layout, "next message after an unsettled reply"))
   list(app = app, b = b)
 }
 
