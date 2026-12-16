@@ -393,3 +393,38 @@ test_that("an exchange whose page closed before its stream ended is concluded an
     expect_false(.history_conclude_closed(closed, receipt))       # already concluded
   })
 })
+
+test_that("a failed history write is reported in the server log with its cause", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  dir <- withr::local_tempdir()
+  client <- .flow_client("http://127.0.0.1:1/v1")
+  shiny::testServer(function(input, output, session) {
+    codeagent_server(input, output, session, client, history = .flow_opts(dir))
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    owner$admit_wire_input(list(text = "hi", client_message_id = "m1"), function(a) list("hi"))
+    receipt <- owner$bind_stream(client$chat, source = "input")
+    client$chat$set_turns(list(ellmer::Turn("user", "hi"), ellmer::Turn("assistant", "hello")))
+    closed <- list(isClosed = function() TRUE)
+    priv <- owner$.__enclos_env__$private
+    real_store <- priv$store
+    broken <- list(put = function(partition, record) stop("disk full (test)"),
+                   get = real_store$get, list = real_store$list)
+    priv$store <- broken
+    on.exit(priv$store <- real_store, add = TRUE)
+    expect_warning(.history_conclude_closed(closed, receipt), "could not save the exchange.*disk full")
+    # the owner concluded it in memory before its write failed; the settle
+    # below writes the whole record again
+    expect_identical(.flow_leaf(owner)@status, "ok")
+    expect_warning(res <- .history_settle_now(closed, receipt),
+                   "could not settle the exchange.*stays a candidate.*disk full")
+    expect_false(res)
+    expect_identical(.flow_leaf(owner)@checkpoint, "candidate")   # not claimed valid
+    priv$store <- real_store
+    expect_true(.history_settle_now(closed, receipt))
+    f <- list.files(dir, "^record\\.json$", recursive = TRUE, full.names = TRUE)
+    node <- jsonlite::fromJSON(f, simplifyVector = FALSE)$nodes[[owner$record@active_leaf]]
+    expect_identical(c(node$status, node$checkpoint), c("ok", "valid"))
+  })
+})

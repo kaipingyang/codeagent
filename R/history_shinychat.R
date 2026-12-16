@@ -85,6 +85,17 @@ NULL
   promises::finally(p, function() .history_settle_now(session, ownership))
 }
 
+# A history write codeagent attempted failed: say so in the server log, with
+# the exchange and the cause (shinychat's own failures notify the page and
+# warn the same way; these run where no page may be left to notify).
+.history_log_failure <- function(what, node_id = NULL, cause = NULL) {
+  warning(sprintf("[codeagent] history: %s%s%s", what,
+                  if (length(node_id)) paste0(" (exchange ", node_id, ")") else "",
+                  if (!is.null(cause)) paste0(": ", conditionMessage(cause)) else ""),
+          call. = FALSE)
+  invisible(FALSE)
+}
+
 # The page closed after the turn's reply was shown but before its stream's
 # promise chain ended: the receipt is no longer current (the session is
 # closed), so shinychat never concludes the exchange and it stays "pending"
@@ -111,7 +122,8 @@ NULL
   ok <- tryCatch({
     shiny::isolate(priv$conclude_exchange(node_id, status, error, ownership$client, stand_in))
     TRUE
-  }, error = function(e) FALSE)
+  }, error = function(e)
+    .history_log_failure("could not save the exchange of a page that closed", node_id, e))
   priv$phases$responding <- NULL
   invisible(isTRUE(ok))
 }
@@ -153,9 +165,18 @@ NULL
       .history_settle_closed(owner, priv, record, node_id)
     }
     TRUE
-  }, error = function(e) FALSE)
-  invisible(isTRUE(ok) && !identical(tryCatch(owner$record@nodes[[node_id]]@checkpoint,
-                                              error = function(e) ""), "candidate"))
+  }, error = function(e) {
+    .history_log_failure("could not settle the exchange; it stays a candidate checkpoint",
+                         node_id, e)
+    NA
+  })
+  settled <- !identical(tryCatch(owner$record@nodes[[node_id]]@checkpoint,
+                                 error = function(e) ""), "candidate")
+  # The owner's settlement returns without a word when it no longer applies
+  # (another conversation opened meanwhile, the page detached, a child added).
+  if (isTRUE(ok) && !settled)
+    .history_log_failure("the exchange was not settled; it stays a candidate checkpoint", node_id)
+  invisible(isTRUE(ok) && settled)
 }
 
 .history_settle_closed <- function(owner, priv, record, node_id) {
@@ -209,7 +230,9 @@ NULL
     ownership$set_open(FALSE)
     ownership$owner$on_response_error(code, ownership = ownership)
     TRUE
-  }, error = function(e) FALSE)
+  }, error = function(e)
+    .history_log_failure("could not record the failed exchange; failing its stream instead",
+                         tryCatch(ownership$exchange_id, error = function(e2) NULL), e))
   if (!isTRUE(ok)) stop(.history_request_failed())
   invisible(TRUE)
 }
@@ -331,7 +354,10 @@ NULL
                                   error = function(e) live$conversation)
     values$codeagent_history <- .HISTORY_VALUES_VERSION
     values$codeagent_session_id <- shiny::isolate(state$session_id)
-    snap <- tryCatch(.genui_snapshot(settings, chat), error = function(e) NULL)
+    snap <- tryCatch(.genui_snapshot(settings, chat), error = function(e) {
+      .history_log_failure("the canvas is saved without its state", NULL, e)
+      NULL
+    })
     if (!is.null(snap)) values$codeagent_genui <- snap
     values
   })
