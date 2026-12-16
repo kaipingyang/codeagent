@@ -1,0 +1,258 @@
+#!/usr/bin/env Rscript
+# Chrome E2E gate for shinychat history driven by codeagent's own turn loop.
+#
+# Needs the mock model (no network): from the source tree,
+#   NODE=$(ls -d ~/.nvm/versions/node/v24.*/bin/node | sort -V | tail -1)
+#   MOCK_PORT=18181 $NODE tools/dsh-compare/mock-llm.mjs &
+# then, from outside the source tree,
+#   Rscript --vanilla /path/to/codeagent/tests/e2e/verify-shinychat-history.R
+#
+# Environment (all optional):
+#   CODEAGENT_E2E_LIBS     library paths (":"-separated) put first in every R
+#                          process, e.g. a library holding a candidate shinychat
+#   CODEAGENT_E2E_SRC      a codeagent work tree to devtools::load_all() instead
+#                          of the installed package
+#   CODEAGENT_E2E_MOCK_URL mock base URL (default http://127.0.0.1:18181/v1)
+#   CODEAGENT_E2E_LAYOUTS  layouts to check (default "classic,page_chat,dsh")
+#   CODEAGENT_E2E_WORK     where app directories and logs go (default tempdir())
+#
+# Per layout: the send box is not locked, a reply arrives, a second message
+# works, Stop ends a running reply and the next message still sends, and a
+# Data Shield block (a registered protected value typed into the composer)
+# ends the turn without the value coming back and the next message sends.
+# With history (dsh) additionally: the reply is saved and restored on reload,
+# Edit makes a branch (sibling navigation), Stop is followed by Retry.
+
+`%||%` <- function(x, y) if (is.null(x) || !length(x)) y else x
+fail <- function(...) stop(paste0(...), call. = FALSE)
+assert <- function(ok, ...) if (!isTRUE(ok)) fail(...)
+
+libs <- Sys.getenv("CODEAGENT_E2E_LIBS", "")
+libs <- if (nzchar(libs)) path.expand(strsplit(libs, ":", fixed = TRUE)[[1]]) else character()
+.libPaths(c(libs, .libPaths()))
+src <- Sys.getenv("CODEAGENT_E2E_SRC", "")
+mock_url <- Sys.getenv("CODEAGENT_E2E_MOCK_URL", "http://127.0.0.1:18181/v1")
+layouts <- strsplit(Sys.getenv("CODEAGENT_E2E_LAYOUTS", "classic,page_chat,dsh"), ",")[[1]]
+
+for (p in c("callr", "chromote", "httpuv"))
+  assert(requireNamespace(p, quietly = TRUE), "Missing package: ", p)
+if (!nzchar(src)) assert(requireNamespace("codeagent", quietly = TRUE), "Missing package: codeagent")
+models <- tryCatch(readLines(paste0(mock_url, "/models"), warn = FALSE), error = function(e) "")
+assert(any(grepl("mock-model", models)), "The mock model is not reachable at ", mock_url)
+chromote::set_chrome_args(unique(c(chromote::default_chrome_args(),
+                                   "--disable-dev-shm-usage", "--disable-background-networking")))
+
+# --- the app ------------------------------------------------------------------
+
+app_main <- function(port, layout, shield, libs, src, mock_url) {
+  .libPaths(c(libs, .libPaths()))
+  if (nzchar(src)) suppressMessages(devtools::load_all(src, quiet = TRUE))
+  else library(codeagent)
+  dir.create("R", showWarnings = FALSE)
+  writeLines(c("x <- 1:10", "mean(x)"), "R/demo.R")
+  # One client per browser session (a Data Shield closes with its session).
+  factory <- function(session) {
+    chat <- ellmer::chat_openai_compatible(base_url = mock_url, model = "mock-model",
+                                           credentials = function() "mock")
+    sh <- NULL
+    if (isTRUE(shield)) {
+      sh <- DataShield$new(strategies = list(shield_egress(max_rows = 0L), shield_regex(),
+                                             shield_prompt("block")))
+      sh$register_data(data.frame(subject_id = sprintf("SUBJECT%03d", 1:50)), name = "d")
+    }
+    codeagent_client(chat, permission_mode = "bypass", data_shield = sh, cwd = getwd())
+  }
+  shiny::runApp(codeagent_app(client_factory = factory, ui_layout = layout), port = port,
+                launch.browser = FALSE)
+}
+
+launch <- function(layout, shield) {
+  root <- file.path(Sys.getenv("CODEAGENT_E2E_WORK", tempdir()),
+                    paste0("history-e2e-", layout, if (shield) "-shield"))
+  unlink(root, recursive = TRUE)
+  dir.create(file.path(root, "home"), recursive = TRUE)
+  log_file <- file.path(root, "app.log")
+  port <- httpuv::randomPort()
+  proc <- callr::r_bg(app_main,
+    args = list(port = port, layout = layout, shield = shield, libs = libs,
+                src = src, mock_url = mock_url),
+    stdout = log_file, stderr = paste0(log_file, ".stderr"),
+    env = c(callr::rcmd_safe_env(), HOME = file.path(root, "home"),
+            CODEAGENT_HOME = file.path(root, "home", ".codeagent")),
+    supervise = TRUE, wd = root)
+  deadline <- Sys.time() + 180
+  repeat {
+    if (!proc$is_alive())
+      fail("App exited:\n", paste(tail(readLines(paste0(log_file, ".stderr"), warn = FALSE), 30),
+                                  collapse = "\n"))
+    con <- suppressWarnings(tryCatch(socketConnection("127.0.0.1", port = port,
+      open = "r+", blocking = TRUE, timeout = 0.2), error = function(e) NULL))
+    if (!is.null(con)) { close(con); break }
+    if (Sys.time() > deadline) fail("Timed out waiting for the app (", layout, ")")
+    Sys.sleep(0.2)
+  }
+  list(proc = proc, port = port, log = log_file)
+}
+
+# --- the browser --------------------------------------------------------------
+
+js <- function(b, expr) {
+  r <- b$Runtime$evaluate(expr, returnByValue = TRUE, awaitPromise = TRUE)
+  if (!is.null(r$exceptionDetails))
+    fail("JS error: ", r$exceptionDetails$exception$description %||% r$exceptionDetails$text)
+  r$result$value
+}
+wait_for <- function(b, expr, what, timeout = 40) {
+  if (nzchar(Sys.getenv("CODEAGENT_E2E_VERBOSE"))) message("  .. ", what)
+  deadline <- Sys.time() + timeout
+  repeat {
+    if (isTRUE(tryCatch(js(b, expr), error = function(e) FALSE))) return(invisible(TRUE))
+    if (Sys.time() > deadline) fail("Timed out: ", what)
+    Sys.sleep(0.25)
+  }
+}
+MSGS <- "document.querySelector('.shiny-chat-messages-content')"
+n_user <- function(b) js(b, paste0("(", MSGS, "?.querySelectorAll(':scope > .shiny-chat-user-message').length) || 0"))
+REPLIES <- paste0("Array.from(", MSGS,
+  "?.querySelectorAll(':scope > .shiny-chat-message') || []).filter(e => e.textContent.includes('Tip: use')).length")
+n_replies <- function(b) js(b, REPLIES)
+page_text <- function(b) js(b, paste0("(", MSGS, "?.textContent) || ''"))
+composer_ready <- "(() => { const e = document.querySelector('.shiny-chat-composer .ProseMirror'); return !!e && e.getAttribute('contenteditable') === 'true' && !document.querySelector('[aria-label=\"Stop generating\"]') })()"
+
+press_enter <- function(b) {
+  b$Input$dispatchKeyEvent(type = "keyDown", key = "Enter", code = "Enter",
+                           windowsVirtualKeyCode = 13, text = "\r")
+  b$Input$dispatchKeyEvent(type = "keyUp", key = "Enter", code = "Enter",
+                           windowsVirtualKeyCode = 13)
+}
+type_into <- function(b, selector, text) {
+  js(b, sprintf("(() => { const e = document.querySelector(%s); e.focus(); document.execCommand('selectAll'); return true })()",
+                encodeString(selector, quote = "'")))
+  b$Input$insertText(text = text)
+  Sys.sleep(0.3)
+  press_enter(b)
+}
+# Type and send; while the composer still holds the text (history not ready
+# yet), send again.
+send <- function(b, text) {
+  wait_for(b, composer_ready, "composer ready")
+  type_into(b, ".shiny-chat-composer .ProseMirror", text)
+  for (i in 1:20) {
+    Sys.sleep(0.5)
+    held <- js(b, "document.querySelector('.shiny-chat-composer .ProseMirror').textContent")
+    if (!nzchar(held)) return(invisible(TRUE))
+    js(b, "document.querySelector('.shiny-chat-composer .ProseMirror').focus()")
+    press_enter(b)
+  }
+  fail("The composer kept the message: ", text)
+}
+send_and_wait <- function(b, text, what) {
+  before <- n_replies(b)
+  send(b, text)
+  wait_for(b, sprintf("(%s) > %d", REPLIES, before), what)
+  wait_for(b, composer_ready, paste(what, "(composer ready again)"))
+}
+click <- function(b, selector, nth = "last") {
+  js(b, sprintf("(() => { const all = document.querySelectorAll(%s); const e = all[%s]; if (!e) return false; e.click(); return true })()",
+                encodeString(selector, quote = "'"),
+                if (identical(nth, "last")) "all.length - 1" else as.character(nth)))
+}
+
+open_page <- function(app) {
+  b <- chromote::ChromoteSession$new(width = 1400, height = 900)
+  invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", app$port), wait_ = FALSE))
+  wait_for(b, "!!document.querySelector('.shiny-chat-composer .ProseMirror')", "chat UI", 90)
+  # deferred initialization done (input gated until then)
+  wait_for(b, paste0("!!(window.Shiny && Shiny.shinyapp && Shiny.shinyapp.isConnected()) && ",
+                     "!document.querySelector('#ca_init_overlay .spinner-border')"),
+           "initialization", 90)
+  Sys.sleep(1)
+  wait_for(b, composer_ready, "composer unlocked", 90)
+  b
+}
+
+# --- the checks ---------------------------------------------------------------
+
+check_basic <- function(b, layout) {
+  send_and_wait(b, "hello, please summarize", paste(layout, "first reply"))
+  send_and_wait(b, "and once more", paste(layout, "second reply"))
+  # Stop a slow reply; the next message still sends.
+  send(b, "tell me slowly")
+  wait_for(b, "!!document.querySelector('[aria-label=\"Stop generating\"]')", paste(layout, "stop button"))
+  Sys.sleep(1.5)
+  assert(click(b, "[aria-label=\"Stop generating\"]", 0), layout, ": Stop not clickable")
+  wait_for(b, composer_ready, paste(layout, "composer after Stop"))
+  send_and_wait(b, "after the stop", paste(layout, "reply after Stop"))
+}
+
+check_history <- function(b, layout) {
+  users <- n_user(b); replies <- n_replies(b)
+  invisible(b$Page$reload())
+  wait_for(b, sprintf("(%s?.querySelectorAll(':scope > .shiny-chat-user-message').length || 0) >= %d",
+                      MSGS, users), paste(layout, "reload restores the conversation"), 60)
+  assert(n_replies(b) >= replies, layout, ": restored replies missing")
+  wait_for(b, composer_ready, paste(layout, "composer after reload"))
+  send_and_wait(b, "after the reload", paste(layout, "reply after reload"))
+
+  # Edit the last user message: a new branch with sibling navigation.
+  assert(click(b, ".shiny-chat-user-message .shiny-chat-edit-btn"), layout, ": no Edit button")
+  wait_for(b, "!!document.querySelector('.shiny-chat-edit-box .ProseMirror')", paste(layout, "edit box"))
+  before <- n_replies(b)
+  type_into(b, ".shiny-chat-edit-box .ProseMirror", "edited message")
+  wait_for(b, "!!document.querySelector('.shiny-chat-sibling-nav')", paste(layout, "Edit branch (sibling nav)"))
+  wait_for(b, composer_ready, paste(layout, "composer after Edit"))
+  assert(grepl("edited message", page_text(b), fixed = TRUE), layout, ": edited text not shown")
+  assert(click(b, "[aria-label=\"Previous version\"]"), layout, ": no Previous version button")
+  wait_for(b, sprintf("%s.textContent.includes('after the reload')", MSGS),
+           paste(layout, "switch back to the first branch"))
+
+  # Stop, then Retry the cancelled exchange.
+  send(b, "tell me slowly please")
+  wait_for(b, "!!document.querySelector('[aria-label=\"Stop generating\"]')", paste(layout, "stop button"))
+  Sys.sleep(1.5)
+  click(b, "[aria-label=\"Stop generating\"]", 0)
+  wait_for(b, "!!document.querySelector('.shiny-chat-retry-btn')", paste(layout, "Retry offered after Stop"))
+  wait_for(b, composer_ready, paste(layout, "composer after Stop"))
+  click(b, ".shiny-chat-retry-btn")
+  wait_for(b, "!!document.querySelector('[aria-label=\"Stop generating\"]')", paste(layout, "Retry started"))
+  wait_for(b, composer_ready, paste(layout, "Retry finished"), 60)
+  assert(js(b, "document.querySelectorAll('.shiny-chat-sibling-nav').length") >= 1L,
+         layout, ": Retry did not make a sibling")
+}
+
+check_shield <- function(b, layout) {
+  send(b, "look up SUBJECT002 for me")
+  wait_for(b, sprintf("%s.textContent.includes('not sent') || %s.textContent.includes('blocked')", MSGS, MSGS),
+           paste(layout, "Data Shield block message"))
+  wait_for(b, composer_ready, paste(layout, "composer after block"))
+  # The value never comes back from the server (the user bubble shows what was typed).
+  replies <- js(b, paste0("Array.from(", MSGS, ".querySelectorAll(':scope > .shiny-chat-message')).map(e => e.textContent).join('\\n')"))
+  assert(!grepl("SUBJECT002", replies, fixed = TRUE), layout, ": protected value in a reply")
+  send_and_wait(b, "hello after the block", paste(layout, "reply after block"))
+}
+
+results <- list()
+for (layout in layouts) {
+  for (shield in c(FALSE, TRUE)) {
+    label <- paste0(layout, if (shield) " + Data Shield" else "")
+    app <- launch(layout, shield)
+    b <- NULL
+    res <- tryCatch({
+      b <- open_page(app)
+      if (shield) check_shield(b, layout) else {
+        check_basic(b, layout)
+        if (identical(layout, "dsh")) check_history(b, layout)
+      }
+      "ok"
+    }, error = function(e) conditionMessage(e))
+    if (!is.null(b)) try(b$close(), silent = TRUE)
+    errs <- grep("Could not save|Error|error", readLines(paste0(app$log, ".stderr"), warn = FALSE),
+                 value = TRUE)
+    app$proc$kill()
+    if (identical(res, "ok") && length(errs)) res <- paste("server errors:", paste(head(errs, 5), collapse = " | "))
+    results[[label]] <- res
+    cat(sprintf("%-28s %s\n", label, res))
+  }
+}
+if (!all(vapply(results, identical, logical(1L), "ok"))) quit(status = 1L)
+cat("All shinychat history checks passed.\n")

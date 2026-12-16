@@ -3,6 +3,7 @@
 //   message contains "ask me"  -> question tool (DSH ask_user_question / codeagent AskUserQuestion)
 //   message contains "bash"    -> shell tool (DSH bash with sandbox escalation / codeagent Bash)
 //   otherwise                  -> read tool on R/demo.R
+//   contains "slowly"         -> no tool, the reply streams slowly (Stop tests)
 // After a tool result it streams the same markdown reply. No network beyond localhost.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -75,6 +76,7 @@ function plan(tools, userText) {
       { name: 'cutoff', label: 'Data cut-off', type: 'date', default: '2026-06-30' },
       { name: 'note', label: 'Footnote', type: 'textarea' } ] }];
   if (/slow job/i.test(userText) && has('SlowJob')) return ['SlowJob', { n: 3, _intent: 'Run the slow job' }];
+  if (/slowly/i.test(userText)) return null;
   if (has('read')) return ['read', { file_path: 'R/demo.R' }];
   if (has('Read')) return ['Read', { file_path: 'R/demo.R', _intent: 'Read R/demo.R' }];
   return null;
@@ -125,7 +127,7 @@ http.createServer((req, res) => {
       const text = /title/i.test(userText) && msgs.length <= 2 ? 'Summary of R/demo.R' : REPLY;
       for (const piece of text.match(/[\s\S]{1,24}/g)) {
         sse(res, { ...base, choices: [{ index: 0, delta: { content: piece } }] });
-        await new Promise(r => setTimeout(r, 10));
+        await new Promise(r => setTimeout(r, /slowly/i.test(userText) ? 300 : 10));
       }
       sse(res, { ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] });
     }
