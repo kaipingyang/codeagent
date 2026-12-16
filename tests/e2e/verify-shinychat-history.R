@@ -23,7 +23,9 @@
 # host tool that throws ends its turn (saved and restored with history, its
 # message kept off the page under a shield); a failed request (HTTP error at
 # the start, transport error mid-stream) is shown once, as codeagent's
-# message, never also as a notification.
+# message, never also as a notification. With history the page may also be
+# closed the moment a reply is shown (saved, reopened, continued), and the R
+# process may die mid-reply (the conversation opens read-only; New chat works).
 # With history (dsh) additionally: the reply is saved and restored on reload,
 # Edit makes a branch (sibling navigation), Stop is followed by Retry.
 
@@ -78,13 +80,17 @@ app_main <- function(port, layout, shield, libs, src, mock_url) {
                 launch.browser = FALSE)
 }
 
-launch <- function(layout, shield) {
-  root <- file.path(Sys.getenv("CODEAGENT_E2E_WORK", tempdir()),
-                    paste0("history-e2e-", layout, if (shield) "-shield"))
-  unlink(root, recursive = TRUE)
-  dir.create(file.path(root, "home"), recursive = TRUE)
-  log_file <- file.path(root, "app.log")
-  port <- httpuv::randomPort()
+# `again`: restart the app of an earlier launch() on its port and directory
+# (the same origin, so the browser reopens its conversation).
+launch <- function(layout, shield, again = NULL) {
+  root <- again$root %||% file.path(Sys.getenv("CODEAGENT_E2E_WORK", tempdir()),
+                                    paste0("history-e2e-", layout, if (shield) "-shield"))
+  if (is.null(again)) {
+    unlink(root, recursive = TRUE)
+    dir.create(file.path(root, "home"), recursive = TRUE)
+  }
+  log_file <- file.path(root, if (is.null(again)) "app.log" else "app-restart.log")
+  port <- again$port %||% httpuv::randomPort()
   proc <- callr::r_bg(app_main,
     args = list(port = port, layout = layout, shield = shield, libs = libs,
                 src = src, mock_url = mock_url),
@@ -103,8 +109,10 @@ launch <- function(layout, shield) {
     if (Sys.time() > deadline) fail("Timed out waiting for the app (", layout, ")")
     Sys.sleep(0.2)
   }
+  launched[[length(launched) + 1L]] <<- proc
   list(proc = proc, port = port, log = log_file, root = root)
 }
+launched <- list()   # every app process started, killed after each case
 
 # --- the browser --------------------------------------------------------------
 
@@ -315,6 +323,32 @@ check_close_after_reply <- function(b, app, layout) {
   b
 }
 
+# The R process dies while a reply streams. shinychat opens the conversation
+# as an interrupted, read-only view ("can be viewed but not continued",
+# New chat), the same as with chat_server(); New chat then works. Returns the
+# restarted app and a browser session on it.
+check_crash_recovery <- function(b, app, layout, shield) {
+  send(b, "now tell me slowly")
+  wait_for(b, "!!document.querySelector('[aria-label=\"Stop generating\"]')",
+           paste(layout, "slow reply streaming"))
+  Sys.sleep(1)
+  app$proc$kill()
+  try(b$close(), silent = TRUE)
+  app <- launch(layout, shield, again = app)
+  b <- open_page(app)
+  wait_for(b, "(document.querySelector('shiny-chat-container')?.innerText || '').includes('can be viewed but not continued')",
+           paste(layout, "interrupted conversation opens read-only"), 60)
+  assert(!grepl("now tell me slowly", js(b, sprintf("%s?.textContent || ''", MSGS)), fixed = TRUE),
+         layout, ": the interrupted exchange is shown")
+  clicked <- js(b, paste0("(() => { const btn = [...document.querySelectorAll('shiny-chat-container button')]",
+                          ".find(x => x.innerText.trim() === 'New chat'); if (!btn) return false; btn.click(); return true })()"))
+  assert(isTRUE(clicked), layout, ": no New chat button in the interrupted view")
+  wait_for(b, "!(document.querySelector('shiny-chat-container')?.innerText || '').includes('can be viewed but not continued')",
+           paste(layout, "New chat leaves the interrupted view"))
+  send_and_wait(b, "a new chat after the crash", paste(layout, "reply in a new chat after the crash"))
+  list(app = app, b = b)
+}
+
 # A failed request (HTTP error at the start, transport error mid-stream) is
 # shown once: codeagent's message, no notification; raw details only without
 # a Data Shield; with history Retry is offered. The next message sends.
@@ -350,13 +384,18 @@ for (layout in layouts) {
       }
       check_tool_error(b, layout, shield, app)
       check_request_failure(b, layout, shield)
-      if (identical(layout, "dsh")) b <- check_close_after_reply(b, app, layout)
+      if (identical(layout, "dsh")) {
+        b <- check_close_after_reply(b, app, layout)
+        crashed <- check_crash_recovery(b, app, layout, shield)
+        app <- crashed$app; b <- crashed$b
+      }
       "ok"
     }, error = function(e) conditionMessage(e))
     if (!is.null(b)) try(b$close(), silent = TRUE)
     errs <- grep("Could not save|Could not capture|Error in |Warning: Error|Unhandled",
                  readLines(paste0(app$log, ".stderr"), warn = FALSE), value = TRUE)
-    app$proc$kill()
+    for (p in launched) if (p$is_alive()) p$kill()
+    launched <- list()
     if (identical(res, "ok") && length(errs)) res <- paste("server errors:", paste(head(errs, 5), collapse = " | "))
     results[[label]] <- res
     cat(sprintf("%-28s %s\n", label, res))

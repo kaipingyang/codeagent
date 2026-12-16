@@ -69,7 +69,8 @@ test_that("a bound receipt has the fields codeagent uses; values are captured", 
     expect_identical(val, list("hi"))
     expect_true(saved >= 1L)                       # captured at admission
     receipt <- owner$bind_stream(client, source = "input")
-    expect_true(all(c("current", "drained", "partial", "set_open", "streamed", "exchange_id", "owner")
+    expect_true(all(c("current", "drained", "partial", "set_open", "streamed", "exchange_id", "owner",
+                      "client")
                     %in% names(receipt)))
     expect_true(receipt$current())
     expect_null(owner$bind_stream(client, source = "input"))    # one stream per exchange
@@ -233,4 +234,19 @@ test_that("conclusion: what .history_conclude_closed() relies on", {
   expect_match(src(priv$still_attached), "private$session$isClosed()", fixed = TRUE)
   expect_match(src(sc("HistoryOwnerV2")$public_methods$bind_stream),
                "private$still_attached()", fixed = TRUE)
+  expect_match(src(sc("HistoryOwnerV2")$public_methods$bind_stream),
+               "node_id <- private$phases$responding", fixed = TRUE)
+})
+
+test_that("an interrupted conversation (dead process) opens read-only", {
+  # What a conversation looks like after the R process died mid-turn: its
+  # last exchange is pending or a candidate, so the opened record is an
+  # isolated, display-only view (codeagent relies on this, see
+  # tests/e2e/verify-shinychat-history.R).
+  skip_if_old_shinychat()
+  src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
+  expect_match(src(sc("hist_v2_record_requires_isolation")),
+               "!hist_v2_node_is_restorable(record@nodes[[leaf]])", fixed = TRUE)
+  expect_match(src(sc("HistoryOwnerV2")$public_methods$restore),
+               "isolated <- hist_v2_record_requires_isolation(record)", fixed = TRUE)
 })
