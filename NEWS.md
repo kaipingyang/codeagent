@@ -12,6 +12,10 @@
   adds the reminder twice, and its non-streaming path scans only the user's
   text with the Data Shield input gate.
 
+* With a Data Shield, a host history title function is kept (only
+  `title = "auto"` is turned off) and, with or without a shield, receives
+  the recorded turns without the injected reminder blocks.
+
 * shinychat is pinned to `eaed094`, the head of the open upstream PR
   posit-dev/shinychat#503 (fixes #496: history compares turns through
   `serializeJSON()`, and a tool call that threw is stored as messages). Re-pin
@@ -78,7 +82,7 @@
   and branch switch codeagent's current system prompt replaces the recorded
   one, and opening another conversation resets the per-conversation state.
   Records from earlier codeagent history continue from the session log when
-  opened. With a Data Shield, `title = "auto"` and title functions are off.
+  opened. With a Data Shield, `title = "auto"` is off (see above for title functions).
   Tool results are recorded as plain JSON (shinychat's history cannot write
   a classed display or a tag). Typeahead slash commands are exchanges too.
   The internals used are pinned by `tests/testthat/test-shinychat-contract.R`;

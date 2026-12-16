@@ -307,6 +307,13 @@ NULL
   tryCatch({ chat$set_turns(turns); TRUE }, error = function(e) FALSE)
 }
 
+# A host title function, called with recorded turns from which codeagent's
+# injected reminder context is removed (.unremind_recorded_turns()).
+.history_title_fn <- function(fn) {
+  force(fn)
+  function(recorded_turns) fn(.unremind_recorded_turns(recorded_turns))
+}
+
 # --- Stale tails of conversations whose R process died ------------------------
 #
 # A conversation whose last exchange is still `pending` (the process died
@@ -415,16 +422,15 @@ NULL
   options$store <- .HistoryRepairStore$new(
     .shinychat_internal("resolve_store")(options$store), .history_stale_after(options))
 
-  # A title is shown without the Data Shield output gate, and both "auto"
-  # (the model) and a host function(turns) read the model's raw turns: with a
-  # shield the title is the first user message instead.
-  if (!is.null(.input_gate_shield(settings, chat)) && !is.null(options$title)) {
-    if (is.function(options$title))
-      warning("[codeagent] history title function ignored: with a Data Shield ",
-              "the title is the first user message (a title made from the ",
-              "model's turns would bypass the output gate).", call. = FALSE)
+  # Titles. "auto" asks the model for a title and shows it without the Data
+  # Shield output gate: with a shield it is off (the title is the first user
+  # message). A host function(recorded_turns) is host code and is kept, with
+  # or without a shield; it receives the turns without codeagent's injected
+  # <system-reminder> context, so a title built from the first user message is
+  # the user's words.
+  if (!is.null(.input_gate_shield(settings, chat)) && identical(options$title, "auto"))
     options["title"] <- list(NULL)
-  }
+  if (is.function(options$title)) options$title <- .history_title_fn(options$title)
 
   # The system prompt codeagent runs with. shinychat writes the prompt it
   # recorded back onto the Chat on open, Edit, Retry and branch switch (it may

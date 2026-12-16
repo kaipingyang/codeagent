@@ -714,10 +714,13 @@ or attached -- also one the Data Shield input gate then blocked or redacted.
 That is what lets opening, editing and retrying continue from the right
 context; keep the store server-side, where the session log may live.
 codeagent's session id and the canvas are saved with every exchange. With a
-Data Shield the title is the first user message (`title = "auto"` and a
-title function are turned off: they read the raw turns and are shown
-ungated); without one, an `"auto"` title is written by the model from the
-first exchange as recorded. `codeagent_chat_ui(history = FALSE)` (the
+Data Shield `title = "auto"` is turned off (a model-written title would be
+shown ungated) and the title is the first user message; a host title
+`function(recorded_turns)` is kept with or without a shield and receives the
+turns without the injected `<system-reminder>` blocks, so a title built from
+the first user message (e.g. `"<study> | <first message>"`) is the user's words.
+Without a shield, an `"auto"` title is written by the model from the first
+exchange as recorded. `codeagent_chat_ui(history = FALSE)` (the
 default) never waits for a history owner; `codeagent_server()` without a
 shinychat history also releases a UI built with `history = TRUE`.
 

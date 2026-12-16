@@ -222,11 +222,14 @@ codeagent_mode_ui <- function(modes = c("Ask before changes" = "default",
 #'   input gate then blocked or redacted). That is what lets opening, editing
 #'   or retrying continue from the right context. Put the store where the
 #'   session log may live (server-side, per user). codeagent's session id and
-#'   the canvas are saved with each exchange. With a Data Shield the title is
-#'   the first user message: `title = "auto"` and a title function are
-#'   turned off (they read the model's raw turns and are shown ungated).
-#'   Without a shield, an `"auto"` title is written by the model from the
-#'   first exchange as recorded, `<system-reminder>` included. A chat UI
+#'   the canvas are saved with each exchange. With a Data Shield,
+#'   `title = "auto"` is turned off (a model-written title is shown ungated)
+#'   and the title is the first user message. A host title
+#'   `function(recorded_turns)` is kept, with or without a shield; it receives
+#'   the turns without the injected `<system-reminder>` blocks, so the user
+#'   turns carry only the user's words. Without a shield, an `"auto"` title is
+#'   written by the model from the first exchange as recorded,
+#'   `<system-reminder>` included. A chat UI
 #'   built with `history = TRUE` is released when `history` is not a
 #'   [shinychat::history_options()].
 #' @param greeting With `history`: the greeting shown again on a new

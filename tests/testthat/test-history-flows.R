@@ -232,14 +232,40 @@ test_that("the restore operation is read from the owner's phase", {
   expect_identical(.history_operation(NULL), "open")
 })
 
-test_that("a shield turns host title functions off too", {
+test_that("a shield keeps a host title function, given turns without reminders", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  client <- .flow_client("http://127.0.0.1:1/v1", shield = .flow_shield("redact"))
+  seen <- NULL
+  opts <- shinychat::history_options(restore_mode = "none", scope = "u1", store = "memory",
+                                     title = function(turns) {
+                                       seen <<- turns
+                                       paste("S1 |", ellmer::contents_replay(turns[[1]])@text)
+                                     })
+  shiny::testServer(function(input, output, session)
+    expect_no_warning(codeagent_server(input, output, session, client, history = opts)), {
+    session$flushReact()
+    fn <- .history_owner(session)$.__enclos_env__$private$title_option
+    expect_true(is.function(fn))
+    rec <- lapply(list(
+      ellmer::Turn("user", list(ellmer::ContentText("first question"),
+                                ellmer::ContentText("<system-reminder>\nctx\n</system-reminder>"))),
+      ellmer::Turn("assistant", "answer")), ellmer::contents_record)
+    expect_identical(fn(rec), "S1 | first question")
+    expect_length(ellmer::contents_replay(seen[[1]])@contents, 1L)
+    # an older turn (reminder concatenated to the text): stripped as well
+    old <- list(ellmer::contents_record(
+      ellmer::Turn("user", "old question\n\n<system-reminder>\nctx\n</system-reminder>")))
+    expect_identical(fn(old), "S1 | old question")
+  })
+})
+
+test_that("a shield turns an automatic title off", {
   home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
   client <- .flow_client("http://127.0.0.1:1/v1", shield = .flow_shield("redact"))
   opts <- shinychat::history_options(restore_mode = "none", scope = "u1", store = "memory",
-                                     title = function(turns) "T")
+                                     title = "auto")
   shiny::testServer(function(input, output, session)
-    expect_warning(codeagent_server(input, output, session, client, history = opts),
-                   "title function ignored"), {
+    codeagent_server(input, output, session, client, history = opts), {
     session$flushReact()
     expect_null(.history_owner(session)$.__enclos_env__$private$title_option)
   })
