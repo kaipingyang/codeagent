@@ -311,3 +311,56 @@ test_that(".repl_dispatch recognises /context", {
   r <- codeagent:::.repl_dispatch("/context")
   expect_equal(r$action, "context")
 })
+
+# ---------------------------------------------------------------------------
+# REPL turns: the system-reminder is added exactly once
+# ---------------------------------------------------------------------------
+
+test_that("REPL stream path hands codeagent_stream() the typed text; it adds one reminder", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  cli <- .mk_client()
+  got <- NULL; sent <- NULL
+  fake_chat <- list(stream_async = function(...) {
+    sent <<- list(...)
+    coro::async_generator(function() coro::yield(ellmer::ContentText("ok")))()
+  })
+  real_stream_async <- codeagent_stream_async
+  local_mocked_bindings(
+    .turn_teardown = function(...) list(n_tokens = 1L),
+    codeagent_stream = function(client, input, ...) {
+      got <<- input
+      fake <- structure(list(chat = fake_chat, settings = client$settings),
+                        class = "CodeagentClient")
+      done <- FALSE; res <- NULL
+      promises::then(real_stream_async(fake, input, iteration = 2L, cwd = tempdir()),
+                     function(r) { res <<- r; done <<- TRUE })
+      for (i in 1:100) { later::run_now(0.02); if (done) break }
+      res
+    })
+  con <- textConnection(c("hello there", "/exit"))
+  on.exit(close(con), add = TRUE)
+  invisible(capture.output(codeagent_console(cli, stream = TRUE, con = con, quiet = TRUE)))
+  expect_identical(got, "hello there")
+  expect_identical(sent[[1]], "hello there")
+  n_reminders <- sum(vapply(sent, codeagent:::.is_reminder_content, logical(1)))
+  expect_identical(n_reminders, 1L)
+})
+
+test_that("REPL non-stream path gates the typed text, then adds one reminder", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  cli <- .mk_client()
+  sh <- DataShield$new(strategies = list(shield_egress(max_rows = 0L), shield_regex()))
+  sh$register_data(data.frame(subject_id = sprintf("SUBJECT%03d", 1:50)), name = "d")
+  cli$settings$data_shield_engine <- sh
+  cli$settings$data_shield_prompt_on_fail <- "redact"
+  sent <- NULL
+  local_mocked_bindings(.chat_send = function(chat, input) { sent <<- input; "fine" })
+  con <- textConnection(c("about SUBJECT001 please", "/exit"))
+  on.exit(close(con), add = TRUE)
+  invisible(capture.output(codeagent_console(cli, stream = FALSE, con = con, quiet = TRUE)))
+  expect_false(grepl("SUBJECT001", sent[[1]], fixed = TRUE))   # redacted user text
+  expect_match(sent[[1]], "^about .* please$")
+  is_rem <- vapply(sent, codeagent:::.is_reminder_content, logical(1))
+  expect_identical(sum(is_rem), 1L)
+  expect_identical(which(is_rem), 2L)
+})

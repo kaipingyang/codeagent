@@ -306,3 +306,22 @@ test_that("stale-tail repair: the store and record shape it relies on", {
     expect_false(sc("hist_v2_record_requires_isolation")(rec))
   })
 })
+
+test_that("a host title function is called as title_fn(recorded_turns)", {
+  # Why codeagent wraps a host title function with .history_title_fn(): it is
+  # handed the recorded (contents_record()) turns of the first exchange, the
+  # ones that carry codeagent's injected <system-reminder> blocks.
+  skip_if_old_shinychat()
+  src <- paste(deparse(sc("HistoryOwnerV2")$private_methods$retitle), collapse = "\n")
+  expect_match(src, "turns <- hist_v2_resolve_turns(record)", fixed = TRUE)
+  expect_match(src, "generate_title(if (is.function(option))", fixed = TRUE)
+  expect_match(src, "option, private$client, turns)", fixed = TRUE)
+  seen <- NULL
+  rec <- list(ellmer::contents_record(ellmer::Turn("user", "q")))
+  p <- sc("generate_title")(function(turns) { seen <<- turns; "T" }, NULL, rec)
+  out <- NULL
+  promises::then(p, function(x) out <<- x)
+  for (i in 1:20) { later::run_now(0.01); if (!is.null(out)) break }
+  expect_identical(seen, rec)
+  expect_identical(out, "T")
+})
