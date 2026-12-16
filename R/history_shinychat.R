@@ -72,6 +72,17 @@ NULL
     ownership = ownership)
 }
 
+# No history owner will drive this chat: tell the browser, as chat_server(
+# history = FALSE) does, so a chat UI built with history = TRUE does not keep
+# its send box locked waiting for one.
+.history_release_composer <- function(session, id = "chat") {
+  tryCatch(.shinychat_internal("send_chat_action")(
+    id, list(type = "history_update", enabled = FALSE,
+             conversations = list(), active_id = NULL),
+    session = session), error = function(e) NULL)
+  invisible(NULL)
+}
+
 # A promise of `value` once `p` settled either way.
 .settle_as <- function(p, value) {
   promises::then(promises::promise_resolve(p), function(x) value,
@@ -81,9 +92,18 @@ NULL
 # The condition that ends a failed turn under history: the exchange is
 # recorded as failed (Retry offered). Its message is fixed: shinychat shows it
 # in a notification, and the model error itself may carry a protected value.
-.history_request_failed <- function() {
+.history_request_failed <- function(message = "The model request failed.") {
   structure(class = c("codeagent_request_failed", "error", "condition"),
-            list(message = "The model request failed.", call = NULL))
+            list(message = message, call = NULL))
+}
+
+# The answer to an input admitted while a reply is still running: a message,
+# then a failure, so the exchange is recorded as failed (Retry offered).
+.history_busy_answer <- function() {
+  coro::generator(function() {
+    yield("A reply is still running; retry this message when it has finished.")
+    stop(.history_request_failed("A reply was still running."))
+  })()
 }
 
 # A stopped reply under history: shinychat makes the cancelled exchange
@@ -121,10 +141,38 @@ NULL
   state    <- core$state
   cwd      <- settings$cwd %||% getwd()
 
-  # Model-written titles are model output shown without the Data Shield output
-  # gate: with a shield the title is the first user message instead.
-  if (!is.null(.input_gate_shield(settings, chat)) && identical(options$title, "auto"))
-    options$title <- NULL
+  # A title is shown without the Data Shield output gate, and both "auto"
+  # (the model) and a host function(turns) read the model's raw turns: with a
+  # shield the title is the first user message instead.
+  if (!is.null(.input_gate_shield(settings, chat)) && !is.null(options$title)) {
+    if (is.function(options$title))
+      warning("[codeagent] history title function ignored: with a Data Shield ",
+              "the title is the first user message (a title made from the ",
+              "model's turns would bypass the output gate).", call. = FALSE)
+    options["title"] <- list(NULL)
+  }
+
+  # The system prompt codeagent runs with. shinychat writes the prompt it
+  # recorded back onto the Chat on open, Edit, Retry and branch switch (it may
+  # describe tools, a permission mode or a canvas this session no longer
+  # has); the restore callback puts this one back. Taken before shinychat
+  # acts on each such input (a higher priority than its observers) and once
+  # now, for the restore on page load.
+  live <- new.env(parent = emptyenv())
+  live$prompt <- tryCatch(chat$get_system_prompt(), error = function(e) NULL)
+  live$conversation <- NULL
+  snapshot_prompt <- function() {
+    p <- tryCatch(chat$get_system_prompt(), error = function(e) NULL)
+    if (!is.null(p)) live$prompt <- p
+    invisible(NULL)
+  }
+  for (nm in c("chat_history_select", "chat_message_edit", "chat_message_resubmit",
+               "chat_message_navigate"))
+    local({
+      key <- nm
+      shiny::observeEvent(input[[key]], snapshot_prompt(), priority = 1000,
+                          ignoreInit = TRUE)
+    })
 
   send_budget <- function() tryCatch({
     n <- token_count_with_estimation(chat, allow_network = FALSE)
@@ -136,6 +184,7 @@ NULL
   # conversation starts with fresh codeagent state and the greeting.
   settled <- function(restored) {
     if (isTRUE(restored)) return(invisible(NULL))
+    live$conversation <- NULL
     tryCatch(.genui_reset(settings), error = function(e) NULL)
     .clear_interactions(state)
     .reset_session_state(state)
@@ -160,6 +209,8 @@ NULL
     stop("shinychat did not attach a history owner.", call. = FALSE)
 
   owner$add_save_callback(function(values) {
+    live$conversation <- tryCatch(shiny::isolate(owner$conversation_id()),
+                                  error = function(e) live$conversation)
     values$codeagent_history <- .HISTORY_VALUES_VERSION
     values$codeagent_session_id <- shiny::isolate(state$session_id)
     snap <- tryCatch(.genui_snapshot(settings, chat), error = function(e) NULL)
@@ -168,7 +219,13 @@ NULL
   })
 
   owner$add_restore_callback(function(values) {
-    .history_restore_values(values, chat, settings, state, cwd)
+    conv <- tryCatch(shiny::isolate(owner$conversation_id()), error = function(e) NULL)
+    .history_restore_values(values, chat, settings, state, cwd,
+                            operation = .history_operation(owner),
+                            other_conversation = !identical(conv, live$conversation),
+                            prompt = live$prompt)
+    live$conversation <- conv
+    snapshot_prompt()
     send_budget()
     if (is.function(on_restore)) tryCatch(on_restore(chat), error = function(e)
       .ui_toast(paste0("Restoring the host view failed: ", conditionMessage(e)), "warning"))
@@ -177,21 +234,47 @@ NULL
   invisible(owner)
 }
 
-# A history node was restored (open, reload, branch switch, Edit/Retry of a
-# child): the owner has already set the Chat's turns. codeagent follows with
-# its own state. The conversation keeps its codeagent session id: the session
-# log is append-only, so a branch switch is recorded there as a rewind and the
-# earlier branch stays in the file.
-.history_restore_values <- function(values, chat, settings, state, cwd) {
+# Which history operation runs a restore callback, from the owner's phase
+# (shinychat passes the callback only the values; pinned by the contract
+# test): "resubmit" (Edit / Retry: the owner set the parent's context and
+# admits the replacement next), "navigate" (branch switch) or "open"
+# (opening a conversation, page load).
+.history_operation <- function(owner) {
+  phases <- tryCatch(owner$.__enclos_env__$private$phases, error = function(e) NULL)
+  if (!is.null(phases$staging)) return("resubmit")
+  if (isTRUE(phases$replaying)) return("navigate")
+  "open"
+}
+
+# A history node was restored: the owner has already set the Chat's turns
+# (and its recorded system prompt). codeagent follows with its own state:
+# - its current system prompt (`prompt`) and the canvas section of it;
+# - per-conversation state (iteration, compaction, resources, budget) is
+#   reset when another conversation is opened, kept on Edit / Retry /
+#   branch switch within the same one;
+# - the session id: the session log is append-only, so a branch switch is
+#   recorded there as a rewind and the earlier branch stays in the file;
+# - a record from codeagent's earlier history (no `codeagent_history`)
+#   holds a presentation copy as the model context: on open the model
+#   continues from the session log instead; on Edit / Retry / branch switch
+#   the owner's turns (the parent's context) are kept;
+# - the canvas saved with the node.
+.history_restore_values <- function(values, chat, settings, state, cwd,
+                                    operation = "open", other_conversation = TRUE,
+                                    prompt = NULL) {
   .clear_interactions(state)
+  if (identical(operation, "open") && isTRUE(other_conversation))
+    .reset_session_state(state)
+  if (is.character(prompt) && length(prompt) == 1L)
+    tryCatch(chat$set_system_prompt(prompt), error = function(e) NULL)
+  tryCatch(.sync_delegation_prompt(chat, settings, cwd), error = function(e) NULL)
+  tryCatch(.sync_genui_prompt(chat, settings), error = function(e) NULL)
   sid <- values$codeagent_session_id
   if (!is.character(sid) || length(sid) != 1L || is.null(.validate_uuid(sid)))
     sid <- .generate_uuid_v4()
   shiny::isolate(state$session_id <- sid)
   legacy <- is.null(values$codeagent_history)
-  if (legacy) {
-    # Earlier codeagent history recorded a presentation copy as the model
-    # context; the model continues from the session log when there is one.
+  if (legacy && identical(operation, "open")) {
     tryCatch(restore_session_into_chat(chat, session_id = sid, cwd = cwd),
              error = function(e) NULL)
   } else {
@@ -229,7 +312,11 @@ NULL
 #' under codeagent's project directory (`<codeagent home>/projects/<project>/
 #' history/`), one partition per user. Opening a conversation continues the
 #' model from the context the history recorded; codeagent's session log
-#' ([save_session()]) is still written for each conversation.
+#' ([save_session()]) is still written for each conversation. Like the
+#' session log, the store holds the model's context (raw replies, thinking,
+#' injected `<system-reminder>` context, the system prompt) and each message
+#' as typed, including one the Data Shield input gate blocked; the browser is
+#' only sent what the user saw (see [codeagent_server()]).
 #'
 #' `codeagent_app(ui_layout = "dsh")` uses it. A deployed host app passes its
 #' own `shinychat::history_options()` to `codeagent_server(history = )`.

@@ -37,18 +37,74 @@ test_that("history_options() keeps the fields codeagent reads and sets", {
   expect_error(shinychat::chat_enable_history(), class = "defunctError")
 })
 
-test_that("chat_server() still drives history through the same response hooks", {
+test_that("the owner takes the response hooks codeagent passes", {
   skip_if_old_shinychat()
-  src <- paste(deparse(shinychat::chat_server), collapse = "\n")
-  expect_match(src, "response_hooks <- list(", fixed = TRUE)
-  for (hook in c("start = start_response", "busy = function()", "commit = function(content)"))
-    expect_match(src, hook, fixed = TRUE)
-  expect_match(src, "owner$bind_stream(client)", fixed = TRUE)
-  expect_match(src, "owner$cancel_stream()", fixed = TRUE)
-  expect_match(src, "ownership = ownership", fixed = TRUE)
-  owner_src <- paste(deparse(sc("HistoryOwnerV2")$public_methods$initialize), collapse = "\n")
+  init <- sc("HistoryOwnerV2")$public_methods$initialize
+  expect_true(all(c("settled_hook", "response_hooks") %in% names(formals(init))))
+  body_src <- paste(deparse(body(init)), collapse = "\n")
   for (hook in c("response_hooks$start", "response_hooks$busy", "response_hooks$commit"))
-    expect_match(owner_src, hook, fixed = TRUE)
+    expect_match(body_src, hook, fixed = TRUE)
+  expect_identical(names(formals(sc("send_chat_action"))),
+                   c("id", "action", "html_deps", "session"))
+})
+
+test_that("a bound receipt has the fields codeagent uses; values are captured", {
+  skip_if_old_shinychat()
+  client <- ellmer::chat_anthropic(model = "claude-sonnet-4-6")
+  saved <- 0L
+  shiny::testServer(function(input, output, session) {
+    sc("enable_history")("chat", client,
+      options = shinychat::history_options(restore_mode = "none", scope = "u", store = "memory",
+                                           title = NULL),
+      session = session,
+      response_hooks = list(start = function(x) NULL, busy = function() FALSE,
+                            commit = function(x) NULL))
+  }, {
+    session$flushReact()
+    owner <- sc("resolve_history_owner")(session, "chat")
+    expect_s3_class(owner, "HistoryOwnerV2")
+    owner$add_save_callback(function(values) { saved <<- saved + 1L; values$k <- 1L; values })
+    val <- owner$admit_wire_input(list(text = "hi", client_message_id = "m1"),
+                                  function(a) list("hi"))
+    expect_identical(val, list("hi"))
+    expect_true(saved >= 1L)                       # captured at admission
+    receipt <- owner$bind_stream(client, source = "input")
+    expect_true(all(c("current", "drained", "partial", "set_open") %in% names(receipt)))
+    expect_true(receipt$current())
+    expect_null(owner$bind_stream(client, source = "input"))    # one stream per exchange
+    owner$cancel_stream()
+    expect_false(receipt$current())
+    receipt$drained()
+  })
+})
+
+test_that("the owner's phases tell codeagent which operation restores", {
+  # .history_operation(): staging = Edit / Retry, replaying = branch switch,
+  # restoring_values = open.
+  skip_if_old_shinychat()
+  pm <- sc("HistoryOwnerV2")$public_methods
+  priv <- sc("HistoryOwnerV2")$private_methods
+  src <- function(f) paste(deparse(f), collapse = "\n")
+  expect_match(src(priv$stage_resubmit), "private$phases$staging <- list(node_id = staged)", fixed = TRUE)
+  expect_match(src(priv$stage_resubmit), "private$run_restore_callbacks(values)", fixed = TRUE)
+  expect_match(src(pm$navigate), "private$phases$replaying <- TRUE", fixed = TRUE)
+  expect_match(src(pm$restore), "private$phases$restoring_values <- operation", fixed = TRUE)
+})
+
+test_that("restoring writes the recorded system prompt back (codeagent re-applies its own)", {
+  skip_if_old_shinychat()
+  priv <- sc("HistoryOwnerV2")$private_methods
+  expect_match(paste(deparse(priv$apply_model), collapse = "\n"),
+               "private$client$set_system_prompt", fixed = TRUE)
+  expect_match(paste(deparse(sc("HistoryOwnerV2")$public_methods$restore), collapse = "\n"),
+               "private$client$set_system_prompt", fixed = TRUE)
+})
+
+test_that("values are captured again when an exchange settles", {
+  skip_if_old_shinychat()
+  priv <- sc("HistoryOwnerV2")$private_methods
+  expect_match(paste(deparse(priv$settle_response), collapse = "\n"),
+               "private$capture_values(record, node_id)", fixed = TRUE)
 })
 
 test_that("the history owner has the methods codeagent calls", {
