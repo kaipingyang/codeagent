@@ -67,9 +67,106 @@ NULL
     return(promises::promise_resolve(NULL))
   }
   gen <- .shinychat_internal("as_generator")(x)
-  .shinychat_internal("chat_append_stream")(
+  p <- .shinychat_internal("chat_append_stream")(
     id, gen, role = "assistant", icon = NULL, session = session,
     ownership = ownership)
+  # Conclude (if the page closed first) and settle the exchange as soon as
+  # its stream has drained (see .history_conclude_closed() and
+  # .history_settle_now()); the stream's own outcome is passed through.
+  p <- promises::then(p,
+    onFulfilled = function(value) {
+      .history_conclude_closed(session, ownership, "ok")
+      value
+    },
+    onRejected = function(reason) {
+      .history_conclude_closed(session, ownership, "error")
+      stop(reason)
+    })
+  promises::finally(p, function() .history_settle_now(session, ownership))
+}
+
+# The page closed after the turn's reply was shown but before its stream's
+# promise chain ended: the receipt is no longer current (the session is
+# closed), so shinychat never concludes the exchange and it stays "pending"
+# in the store -- not continuable, and save_on_disconnect skips it. Conclude
+# it with the owner's own conclusion, through a receipt stand-in that is
+# still current: same reply (`partial`), same client. Only for a closed
+# session, an exchange still pending and still the one responding.
+.history_conclude_closed <- function(session, ownership, status = "ok") {
+  if (!isTRUE(tryCatch(session$isClosed(), error = function(e) FALSE))) return(invisible(FALSE))
+  owner <- tryCatch(ownership$owner, error = function(e) NULL)
+  priv <- tryCatch(owner$.__enclos_env__$private, error = function(e) NULL)
+  node_id <- tryCatch(ownership$exchange_id, error = function(e) NULL)
+  record <- tryCatch(owner$record, error = function(e) NULL)
+  if (is.null(priv) || is.null(record) || !is.character(node_id) || length(node_id) != 1L)
+    return(invisible(FALSE))
+  node <- tryCatch(record@nodes[[node_id]], error = function(e) NULL)
+  if (is.null(node) || !identical(node@status, "pending") ||
+      !identical(priv$phases$responding, node_id))
+    return(invisible(FALSE))
+  stand_in <- list(client = ownership$client, partial = ownership$partial,
+                   current = function() TRUE, finish = function() invisible())
+  error <- if (identical(status, "ok")) NULL else
+    .shinychat_internal("HIST_V2_ERROR_STREAM_TERMINAL")
+  ok <- tryCatch({
+    shiny::isolate(priv$conclude_exchange(node_id, status, error, ownership$client, stand_in))
+    TRUE
+  }, error = function(e) FALSE)
+  priv$phases$responding <- NULL
+  invisible(isTRUE(ok))
+}
+
+# With save callbacks (codeagent always registers one) shinychat concludes an
+# exchange as a "candidate" checkpoint and settles it -- captures the values,
+# marks it valid -- only on the session's next flush. chat_server() gets that
+# flush at once: its ExtendedTask completes the moment the stream does.
+# codeagent's turn task still runs its bookkeeping (hooks, session log save)
+# after the stream, so the flush comes later, and a page closed, reloaded or
+# navigated away in between left the last exchange a candidate: it is saved,
+# but not continuable, and save_on_disconnect skips it. Settle it here, in
+# the same tick the stream drained, through the owner's own settlement (the
+# queued one then finds nothing to do). Returns TRUE when it settled one.
+.history_settle_now <- function(session, ownership) {
+  owner <- tryCatch(ownership$owner, error = function(e) NULL) %||% .history_owner(session)
+  node_id <- tryCatch(ownership$exchange_id, error = function(e) NULL)
+  record <- tryCatch(owner$record, error = function(e) NULL)
+  if (is.null(record) || !is.character(node_id) || length(node_id) != 1L)
+    return(invisible(FALSE))
+  node <- tryCatch(record@nodes[[node_id]], error = function(e) NULL)
+  if (is.null(node) || !identical(node@checkpoint, "candidate") ||
+      !node@status %in% c("ok", "error", "cancelled"))
+    return(invisible(FALSE))
+  priv <- tryCatch(owner$.__enclos_env__$private, error = function(e) NULL)
+  if (is.null(priv)) return(invisible(FALSE))
+  closed <- isTRUE(tryCatch(session$isClosed(), error = function(e) TRUE))
+  ok <- tryCatch({
+    if (!closed) {
+      # The owner's settlement: values, valid checkpoint, metadata, title.
+      shiny::withReactiveDomain(session, shiny::isolate(
+        priv$settle_response(node_id, record@id)))
+    } else {
+      # The page already went away (its close was processed before the
+      # stream's promise chain ended), and the owner settles only an open
+      # session. Do its record part: capture the values, mark the checkpoint
+      # valid, write the record straight to the store (nothing is announced
+      # to a closed page).
+      .history_settle_closed(owner, priv, record, node_id)
+    }
+    TRUE
+  }, error = function(e) FALSE)
+  invisible(isTRUE(ok) && !identical(tryCatch(owner$record@nodes[[node_id]]@checkpoint,
+                                              error = function(e) ""), "candidate"))
+}
+
+.history_settle_closed <- function(owner, priv, record, node_id) {
+  if (isTRUE(.shinychat_internal("hist_v2_has_children")(record, node_id))) return(invisible(FALSE))
+  captured <- shiny::isolate(priv$capture_values(record, node_id))
+  captured@nodes[[node_id]]@checkpoint <- "valid"
+  captured@response_count <- captured@response_count + 1L
+  snapshot <- .shinychat_internal("hist_v2_detach_record")(captured)   # validates it too
+  priv$store$put(owner$partition, snapshot)
+  owner$record <- captured
+  invisible(TRUE)
 }
 
 # No history owner will drive this chat: tell the browser, as chat_server(

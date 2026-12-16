@@ -327,3 +327,69 @@ for (shielded in c(FALSE, TRUE)) local({
     })
   })
 })
+
+test_that("a concluded exchange is settled at once, also when the page already closed", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  web <- .sse_model("done")
+  dir <- withr::local_tempdir()
+  client <- .flow_client(web$url("/v1"))
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client,
+                                             history = .flow_opts(dir))
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    .flow_send(session, owner, "hello")
+    leaf <- owner$record@active_leaf
+    expect_identical(.flow_leaf(owner)@checkpoint, "valid")
+    disk_checkpoint <- function() {
+      f <- list.files(dir, "^record\\.json$", recursive = TRUE, full.names = TRUE)
+      jsonlite::fromJSON(f, simplifyVector = FALSE)$nodes[[leaf]]$checkpoint
+    }
+    # the state a page closed right after the reply used to leave: candidate
+    rec <- owner$record
+    rec@nodes[[leaf]]@checkpoint <- "candidate"
+    owner$record <- rec
+    receipt <- list(owner = owner, exchange_id = leaf)
+    # page already gone: the record part of the settlement, straight to the store
+    closed <- list(isClosed = function() TRUE)
+    expect_true(.history_settle_now(closed, receipt))
+    expect_identical(.flow_leaf(owner)@checkpoint, "valid")
+    expect_identical(disk_checkpoint(), "valid")
+    expect_match(.flow_record(dir, "state"), "codeagent_session_id", fixed = TRUE)
+    # page still open: the owner's own settlement
+    rec <- owner$record; rec@nodes[[leaf]]@checkpoint <- "candidate"; owner$record <- rec
+    expect_true(.history_settle_now(session, receipt))
+    expect_identical(.flow_leaf(owner)@checkpoint, "valid")
+    # nothing to settle
+    expect_false(.history_settle_now(session, receipt))
+    expect_false(.history_settle_now(session, list(owner = owner, exchange_id = NULL)))
+  })
+})
+
+test_that("an exchange whose page closed before its stream ended is concluded and settled", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  dir <- withr::local_tempdir()
+  client <- .flow_client("http://127.0.0.1:1/v1")
+  shiny::testServer(function(input, output, session) {
+    codeagent_server(input, output, session, client, history = .flow_opts(dir))
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    # admitted and bound, the reply shown, then the page went away: the
+    # receipt is no longer current, so shinychat would leave it pending
+    owner$admit_wire_input(list(text = "hi", client_message_id = "m1"), function(a) list("hi"))
+    receipt <- owner$bind_stream(client$chat, source = "input")
+    client$chat$set_turns(list(ellmer::Turn("user", "hi"), ellmer::Turn("assistant", "hello")))
+    closed <- list(isClosed = function() TRUE)
+    expect_false(.history_conclude_closed(session, receipt))      # page still open: not ours
+    expect_true(.history_conclude_closed(closed, receipt))
+    expect_identical(.flow_leaf(owner)@status, "ok")
+    expect_true(.history_settle_now(closed, receipt))
+    expect_identical(.flow_leaf(owner)@checkpoint, "valid")
+    f <- list.files(dir, "^record\\.json$", recursive = TRUE, full.names = TRUE)
+    node <- jsonlite::fromJSON(f, simplifyVector = FALSE)$nodes[[owner$record@active_leaf]]
+    expect_identical(node$status, "ok"); expect_identical(node$checkpoint, "valid")
+    expect_false(.history_conclude_closed(closed, receipt))       # already concluded
+  })
+})

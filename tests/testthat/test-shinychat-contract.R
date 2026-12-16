@@ -69,7 +69,8 @@ test_that("a bound receipt has the fields codeagent uses; values are captured", 
     expect_identical(val, list("hi"))
     expect_true(saved >= 1L)                       # captured at admission
     receipt <- owner$bind_stream(client, source = "input")
-    expect_true(all(c("current", "drained", "partial", "set_open") %in% names(receipt)))
+    expect_true(all(c("current", "drained", "partial", "set_open", "streamed", "exchange_id", "owner")
+                    %in% names(receipt)))
     expect_true(receipt$current())
     expect_null(owner$bind_stream(client, source = "input"))    # one stream per exchange
     owner$cancel_stream()
@@ -193,4 +194,43 @@ test_that("a failed exchange can be concluded without a throwing stream", {
   expect_type(sc("HIST_V2_ERROR_STREAM_START"), "character")
   expect_true(all(c("id", "msg", "operation", "chunk", "session") %in%
                     names(formals(shinychat::chat_append_message))))
+})
+
+test_that("settlement: what .history_settle_now() relies on", {
+  # A concluded exchange stays a candidate until the next flush (an input's
+  # settlement does not request one), and save_on_disconnect saves only a
+  # valid leaf -- so codeagent settles at once through these pieces.
+  skip_if_old_shinychat()
+  owner <- sc("HistoryOwnerV2")
+  priv <- owner$private_methods
+  src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
+  expect_identical(names(formals(priv$settle_response)), c("node_id", "record_id"))
+  expect_identical(names(formals(priv$capture_values)), c("record", "node_id"))
+  expect_identical(names(formals(priv$schedule_settlement)), c("node_id", "record_id", "request_flush"))
+  expect_match(src(priv$conclude_position),
+               "request_flush = identical(private$pending_input_source, \"slash\")", fixed = TRUE)
+  expect_match(src(priv$save_live_model), "@checkpoint, \"valid\")", fixed = TRUE)
+  expect_match(src(priv$settle_response), "private$still_attached()", fixed = TRUE)
+  expect_true("partition" %in% names(owner$public_fields))
+  expect_true("store" %in% names(owner$private_fields))
+  expect_true(is.function(shinychat::ConversationStore$public_methods$put))
+  expect_identical(names(formals(sc("hist_v2_has_children"))), c("record", "node_id"))
+  expect_identical(names(formals(sc("hist_v2_detach_record"))), "record")
+})
+
+test_that("conclusion: what .history_conclude_closed() relies on", {
+  # A receipt is not current once the session closed, and the conclusion
+  # returns before writing for a non-current receipt; codeagent concludes a
+  # closed page's exchange through a stand-in receipt.
+  skip_if_old_shinychat()
+  priv <- sc("HistoryOwnerV2")$private_methods
+  src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
+  expect_identical(names(formals(priv$conclude_exchange)),
+                   c("node_id", "status", "error", "client", "ownership", "turns", "turns_entry"))
+  expect_match(src(priv$conclude_position), "if (!is.null(ownership) && !ownership$current()) {", fixed = TRUE)
+  expect_match(src(priv$conclude_position), "on.exit(ownership$finish())", fixed = TRUE)
+  expect_match(src(priv$captured_display), "ownership$partial()", fixed = TRUE)
+  expect_match(src(priv$still_attached), "private$session$isClosed()", fixed = TRUE)
+  expect_match(src(sc("HistoryOwnerV2")$public_methods$bind_stream),
+               "private$still_attached()", fixed = TRUE)
 })
