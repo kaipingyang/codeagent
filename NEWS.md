@@ -12,6 +12,9 @@
   adds the reminder twice, and its non-streaming path scans only the user's
   text with the Data Shield input gate.
 
+* The StopFailure hook's context keeps `input` (the turn input as sent, now
+  a list with the reminder block) and adds `input_text`, the user's own text.
+
 * With a Data Shield, a host history title function is kept (only
   `title = "auto"` is turned off) and, with or without a shield, receives
   the recorded turns without the injected reminder blocks.

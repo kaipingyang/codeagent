@@ -28,13 +28,17 @@ NULL
   }
   if (S7::S7_inherits(input, ellmer::Content)) input <- list(input)
   if (!is.list(input)) return(input)
+  # an empty text element would become its own "[empty string]" part (shinychat
+  # itself leaves an empty text out; a caller's list may still carry one)
+  input <- Filter(function(x) !(is.character(x) && !any(nzchar(x))), input)
   # the user's text: the first character element or (non-reminder) ContentText
   is_text <- vapply(input, function(x)
     (is.character(x) && length(x) == 1L) ||
       (S7::S7_inherits(x, ellmer::ContentText) && !.is_reminder_content(x)),
     logical(1))
   at <- which(is_text)[1L]
-  if (is.na(at)) at <- if (isTRUE(before)) 1L else length(input)
+  # no text (attachments only): the block goes first (`before`) or last
+  if (is.na(at)) at <- if (isTRUE(before)) 0L else length(input)
   else if (isTRUE(before)) at <- at - 1L
   append(input, list(block), after = at)
 }

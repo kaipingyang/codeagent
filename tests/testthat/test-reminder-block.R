@@ -36,6 +36,54 @@ test_that("a list keeps attachments in place and the reminder follows the text",
   expect_true(.is_reminder_content(only[[2]]))
 })
 
+test_that("context_first with attachments only puts the reminder first", {
+  img <- ellmer::ContentImageRemote("https://example.org/a.png")
+  out <- .inject_turn_context(list(img), rb_reminder, "CTX", context_first = TRUE)
+  expect_length(out, 2L)
+  expect_true(.is_reminder_content(out[[1]]))
+  expect_identical(out[[2]], img)
+  two <- .inject_reminder_to_input(list(img, img), rb_reminder, before = TRUE)
+  expect_true(.is_reminder_content(two[[1]]))
+})
+
+test_that("an empty text element is dropped, never sent as an empty part", {
+  # shinychat leaves an empty composer text out of the contents itself; a
+  # caller's list may still carry one
+  img <- ellmer::ContentImageRemote("https://example.org/a.png")
+  for (before in c(FALSE, TRUE)) {
+    out <- .inject_reminder_to_input(list("", img), rb_reminder, before = before)
+    expect_length(out, 2L)
+    expect_false(any(vapply(out, is.character, logical(1))))
+    expect_identical(out[[if (before) 2L else 1L]], img)
+  }
+  expect_identical(
+    shinychat:::user_input_contents(list(text = "", attachments = list())), list())
+})
+
+test_that("user text that only starts with the tag is the user's words", {
+  user <- ellmer::ContentText("<system-reminder> -- what does this tag mean?")
+  expect_false(.is_reminder_content(user))
+  turn <- ellmer::Turn("user", list(user, ellmer::ContentText(rb_reminder)))
+  expect_identical(.user_turn_text(turn), "<system-reminder> -- what does this tag mean?")
+  expect_length(.unremind_turn(turn)@contents, 1L)
+  # text after a closed block is not a reminder either
+  mixed <- ellmer::ContentText(paste0(rb_reminder, "\n\nand my question"))
+  expect_false(.is_reminder_content(mixed))
+  # codeagent's own block: a reminder followed by a host's context
+  own <- .inject_turn_context("q", rb_reminder, "CTX")[[2]]
+  expect_true(.is_reminder_content(own))
+})
+
+test_that("the StopFailure hook keeps the raw input and adds the user's text", {
+  seen <- NULL
+  hooks <- list(run_stop_failure = function(error, context) seen <<- context,
+                run_notification = function(...) NULL)
+  input <- .inject_reminder_to_input("my question", rb_reminder)
+  .handle_agent_error(simpleError("something odd"), list(), input, NULL, hooks = hooks)
+  expect_identical(seen$input, input)
+  expect_identical(seen$input_text, "my question")
+})
+
 test_that("a skill prompt becomes a slash command; the reminder stays a separate block", {
   skip_if_not(is.function(.shinychat_export("ContentSlashCommand")))
   parsed <- list(type = "skill", name = "review", args = "R/a.R")
@@ -215,4 +263,69 @@ test_that("agent_loop sends the user's text and the reminder as two parts", {
   expect_identical(got[[1]], "question")
   expect_true(.is_reminder_content(got[[2]]))
   expect_match(got[[2]]@text, "<system-reminder>\nCTX\n</system-reminder>$")
+})
+
+# --- the Shiny turn: skill + attachment + context_first ---------------------------
+
+.rb_capture_model <- function(log) {
+  app <- webfakes::new_app()
+  app$locals$log <- log
+  app$post("/v1/chat/completions", function(req, res) {
+    cat(rawToChar(req$.body), file = req$app$locals$log)
+    chunk <- function(delta, finish = NULL) paste0("data: ", jsonlite::toJSON(list(
+      id = "c1", object = "chat.completion.chunk", created = 1L, model = "m",
+      choices = list(list(index = 0L, delta = delta, finish_reason = finish))),
+      auto_unbox = TRUE, null = "null"), "\n\n")
+    res$set_header("Content-Type", "text/event-stream")$send(paste0(
+      chunk(list(role = "assistant", content = "done")),
+      chunk(setNames(list(), character()), "stop"), "data: [DONE]\n\n"))
+  })
+  webfakes::new_app_process(app)
+}
+
+for (first in c(FALSE, TRUE)) local({
+  first <- first
+  test_that(paste0("a skill with an attachment: block order in the Shiny turn",
+                   " (context_first = ", first, ")"), {
+    skip_if_not(is.function(.shinychat_export("ContentSlashCommand")))
+    home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+    cwd <- withr::local_tempdir()
+    dir.create(file.path(cwd, ".claude", "skills", "rbskill"), recursive = TRUE)
+    writeLines(c("---", "name: rbskill", "description: test skill", "---",
+                 "SKILL BODY"), file.path(cwd, ".claude", "skills", "rbskill", "SKILL.md"))
+    log <- tempfile(fileext = ".json")
+    web <- .rb_capture_model(log)
+    chat <- ellmer::chat_openai_compatible(base_url = web$url("/v1"), model = "m",
+                                           credentials = function() "k")
+    client <- codeagent_client(chat, register_tools = FALSE, permission_mode = "plan",
+                               cwd = cwd)
+    img <- ellmer::ContentImageInline("image/png", "AA==")
+    shiny::testServer(function(input, output, session) {
+      codeagent_server(input, output, session, client, context_first = first,
+                       on_user_prompt = function(text) list(action = "add_context",
+                                                            additional_context = "CTX"))
+    }, {
+      for (i in 1:20) { later::run_now(0.02); session$flushReact() }
+      session$setInputs(chat_user_input = list("/rbskill do it", img))
+      for (i in 1:200) {
+        later::run_now(0.02); session$flushReact()
+        if (file.exists(log) && file.size(log) > 0) break
+      }
+    })
+    body <- jsonlite::fromJSON(paste(readLines(log, warn = FALSE), collapse = "\n"),
+                               simplifyVector = FALSE)
+    user <- Filter(function(m) identical(m$role, "user"), body$messages)
+    parts <- user[[length(user)]]$content
+    types <- vapply(parts, `[[`, "", "type")
+    texts <- vapply(parts, function(p) p$text %||% "", "")
+    reminder_at <- which(startsWith(texts, "<system-reminder>"))
+    skill_at <- which(grepl("SKILL BODY", texts, fixed = TRUE))
+    expect_length(reminder_at, 1L)
+    expect_length(skill_at, 1L)
+    expect_false(grepl("<system-reminder>", texts[[skill_at]], fixed = TRUE))
+    expect_match(texts[[reminder_at]], "CTX", fixed = TRUE)
+    expect_identical(types[[3]], "image_url")
+    if (first) expect_identical(c(reminder_at, skill_at), 1:2)
+    else expect_identical(c(skill_at, reminder_at), 1:2)
+  })
 })

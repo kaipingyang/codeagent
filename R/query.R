@@ -1067,7 +1067,8 @@ agent_loop <- function(user_input,
   # can `return(.fail(...))` inline.
   .fail <- function(txt, detail = clean) {
     if (!is.null(hooks)) {
-      tryCatch(hooks$run_stop_failure(detail, list(input = .turn_input_user_text(input))),
+      tryCatch(hooks$run_stop_failure(detail, list(input = input,
+                                         input_text = .turn_input_user_text(input))),
                error = function(e2) NULL)
       tryCatch(hooks$run_notification(txt, "error", list()),
                error = function(e2) NULL)

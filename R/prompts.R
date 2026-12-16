@@ -378,20 +378,31 @@ NULL
 .reminder_content <- function(reminder) ellmer::ContentText(reminder)
 
 # TRUE for a content block that is injected harness context: a ContentText
-# (not a slash command, whose text is a skill prompt) whose text starts with
-# <system-reminder>. Never errors.
+# (not a slash command, whose text is a skill prompt) whose WHOLE text is
+# <system-reminder>...</system-reminder> -- one block or several in a row, as
+# a reminder followed by a host's context is. A user's text that merely starts
+# with the tag is not one. Never errors.
+.is_reminder_text <- function(text) {
+  grepl("(?s)^\\s*<system-reminder>.*</system-reminder>\\s*$", text, perl = TRUE) &&
+    !nzchar(.strip_system_reminder(text))   # nothing outside the blocks
+}
+
 .is_reminder_content <- function(x) {
   isTRUE(tryCatch(
     S7::S7_inherits(x, ellmer::ContentText) &&
       !inherits(x, "shinychat::ContentSlashCommand") &&
-      startsWith(trimws(paste(x@text, collapse = "")), .SYSTEM_REMINDER_OPEN),
+      .is_reminder_text(paste(x@text, collapse = "")),
     error = function(e) FALSE))
 }
 
 # A user turn without its harness context: reminder blocks removed, and an
 # older turn's concatenated reminder stripped from its text blocks. Other
-# roles and non-text content are returned unchanged. Presentation only -- never
-# set back on a Chat the model continues from (the model saw the reminder).
+# roles and non-text content are returned unchanged. For presentation (titles,
+# replay, exports): not set back on a Chat the model continues from, since the
+# model saw the reminder. One exception: .history_unremind_stopped_turn() sets
+# the stopped turn back on the Chat -- the reply that reminder framed was
+# stopped, and shinychat continues such an exchange only when the last user
+# turn is exactly what the user typed; the next turn gets a fresh reminder.
 .unremind_turn <- function(turn) {
   if (!identical(tryCatch(turn@role, error = function(e) ""), "user")) return(turn)
   contents <- tryCatch(turn@contents, error = function(e) NULL)
