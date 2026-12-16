@@ -16,7 +16,7 @@ metadata:
 refs <- c(
   "tidyverse/ellmer@62038a38bd0bc832af792e36902dcb5fb37046ae",
   "posit-dev/btw@e7afd8cf36ab7241875b7c81378dbbfb8d47a26b",
-  "posit-dev/shinychat/pkg-r@2a1d456cb640692d58a51c8f58d87df8aa043d39",
+  "posit-dev/shinychat/pkg-r@8c75bd0ecc4bc9cca95901c1f813a8397d911eb3",
   "rstudio/shiny@44441410d0ba7898a7131e5b5d381773a53e09e6",
   "rstudio/bslib@20b165f78ca479ffdcf5314a959dcf6f5e64ab10",
   "posit-dev/mcptools@7166d06c94914a2ff3a66ae26cfec6fce9cae7f5",
@@ -65,7 +65,7 @@ pak::pak(c(
 
 - `ellmer` 0.5.2.9000 @ `62038a38bd0bc832af792e36902dcb5fb37046ae`
 - `btw` 1.5.1.9000 @ `e7afd8cf36ab7241875b7c81378dbbfb8d47a26b`
-- `shinychat` 0.5.0.9000 @ `2a1d456cb640692d58a51c8f58d87df8aa043d39`（monorepo：`posit-dev/shinychat/pkg-r`）
+- `shinychat` 0.5.1.9000 @ `8c75bd0ecc4bc9cca95901c1f813a8397d911eb3`（monorepo：`posit-dev/shinychat/pkg-r`）
 - `shiny` 1.16.0.9000 @ `44441410d0ba7898a7131e5b5d381773a53e09e6`
 - `bslib` 0.12.0.9000 @ `20b165f78ca479ffdcf5314a959dcf6f5e64ab10`
 - `mcptools` 1.0.3.9000 @ `7166d06c94914a2ff3a66ae26cfec6fce9cae7f5`
