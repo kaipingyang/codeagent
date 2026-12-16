@@ -103,7 +103,8 @@ NULL
 
 #' Convert a skill prompt to shinychat slash-command content
 #'
-#' @param input Character input or a list whose first element is text.
+#' @param input Character input or a list of turn contents whose first
+#'   character element is the skill prompt.
 #' @param parsed Parsed slash-command metadata.
 #' @param redact_user_text Whether to replace the user arguments with a
 #'   redaction marker.
@@ -117,9 +118,12 @@ NULL
   wrap <- function(text) constructor(
     text = text, command = parsed$name %||% "", user_text = user_text)
   if (is.character(input) && length(input) == 1L) return(wrap(input))
-  if (is.list(input) && length(input) > 0L &&
-      is.character(input[[1L]]) && length(input[[1L]]) == 1L) {
-    input[[1L]] <- wrap(input[[1L]])
+  # the skill prompt: the first text element (the system-reminder is its own
+  # ContentText block, before or after it, and stays outside the command)
+  if (is.list(input) && length(input) > 0L) {
+    at <- which(vapply(input, function(x) is.character(x) && length(x) == 1L,
+                       logical(1)))[1L]
+    if (!is.na(at)) input[[at]] <- wrap(input[[at]])
   }
   input
 }

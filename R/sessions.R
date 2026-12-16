@@ -238,6 +238,10 @@ save_session <- function(chat, cwd = getwd(),
 }
 
 .session_turn_text <- function(turn) {
+  # a user turn's presentation text is the user's words, without the
+  # system-reminder block codeagent added to it
+  if (identical(tryCatch(turn@role, error = function(e) ""), "user"))
+    return(.user_turn_text(turn))
   contents <- tryCatch(turn@contents, error = function(e) list())
   parts <- vapply(contents, function(c)
     tryCatch(as.character(c@text %||% ""), error = function(e) ""), character(1))
@@ -551,6 +555,8 @@ get_session_messages <- function(session_id, directory = NULL,
     text <- if (is.character(msg[["content"]])) msg[["content"]] else
             paste(unlist(lapply(msg[["content"]] %||% list(), function(b)
               b[["text"]] %||% "")), collapse = "\n")
+    # older logs kept the user's text with its system-reminder concatenated
+    if (identical(entry[["type"]], "user")) text <- .strip_system_reminder(text)
 
     messages <- c(messages, list(SessionMessage(
       type       = entry[["type"]],

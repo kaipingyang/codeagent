@@ -1,5 +1,17 @@
 # codeagent (development version)
 
+* The per-turn `<system-reminder>` (and context a UserPromptSubmit hook or
+  `on_user_prompt` adds) is now its own `ellmer::ContentText` block in the
+  user turn, after the user's text (before it with `context_first = TRUE`),
+  instead of being pasted onto that text. The model gets the same text, as
+  two text parts of one user message; turns keep the user's words apart, so
+  titles, the session list, replay, `/export` and stopped-turn handling read
+  them without stripping. Skill prompts become a `ContentSlashCommand`
+  without the reminder in it. Sessions and history written before keep the
+  joined form and are still stripped. The REPL's streaming path no longer
+  adds the reminder twice, and its non-streaming path scans only the user's
+  text with the Data Shield input gate.
+
 * shinychat is pinned to `eaed094`, the head of the open upstream PR
   posit-dev/shinychat#503 (fixes #496: history compares turns through
   `serializeJSON()`, and a tool call that threw is stored as messages). Re-pin

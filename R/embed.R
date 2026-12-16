@@ -257,9 +257,10 @@ codeagent_mode_ui <- function(modes = c("Ask before changes" = "default",
 #' @param prompt_wait Seconds a promise returned by `on_user_prompt` is waited
 #'   for (default 30).
 #' @param context_first Logical. `FALSE` (default): the model gets the user's
-#'   text, then the per-turn system-reminder (date and time, ...), then the
-#'   context `on_user_prompt` added. `TRUE`: the context first, then the
-#'   reminder, then the user's text. Use it when the context is the same in
+#'   text, then the per-turn system-reminder (date and time, ...) and the
+#'   context `on_user_prompt` added, as a separate text part of the same user
+#'   message. `TRUE`: that part (the context first, then the reminder) before
+#'   the user's text. Use it when the context is the same in
 #'   every conversation (e.g. what a project contains): it then becomes part
 #'   of the prompt prefix the provider caches across conversations, which the
 #'   user's words and the minute-stamped reminder in front of it prevent.

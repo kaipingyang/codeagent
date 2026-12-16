@@ -292,26 +292,18 @@ NULL
 # A stopped reply under history: shinychat makes the cancelled exchange
 # continuable only when the Chat's last user turn says exactly what the user
 # typed. codeagent sent the typed text plus its per-turn <system-reminder>
-# blocks, so they are removed from that turn: the reminder is ephemeral
-# context, the reply it framed was stopped.
+# (its own content block; concatenated to the text in older turns), so it is
+# removed from that turn: the reminder is ephemeral context, the reply it
+# framed was stopped.
 .history_unremind_stopped_turn <- function(chat) {
   turns <- tryCatch(chat$get_turns(), error = function(e) NULL)
   if (!length(turns)) return(invisible(FALSE))
   roles <- vapply(turns, function(t) tryCatch(t@role, error = function(e) ""), "")
   i <- utils::tail(which(roles == "user"), 1L)
   if (!length(i)) return(invisible(FALSE))
-  contents <- turns[[i]]@contents
-  changed <- FALSE
-  for (k in seq_along(contents)) {
-    x <- contents[[k]]
-    if (!S7::S7_inherits(x, ellmer::ContentText) ||
-        !grepl("<system-reminder>", x@text, fixed = TRUE)) next
-    x@text <- .strip_system_reminder(x@text)
-    contents[[k]] <- x
-    changed <- TRUE
-  }
-  if (!changed) return(invisible(FALSE))
-  turns[[i]]@contents <- contents
+  clean <- .unremind_turn(turns[[i]])
+  if (identical(clean@contents, turns[[i]]@contents)) return(invisible(FALSE))
+  turns[[i]] <- clean
   tryCatch({ chat$set_turns(turns); TRUE }, error = function(e) FALSE)
 }
 

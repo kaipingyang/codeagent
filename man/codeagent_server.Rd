@@ -139,9 +139,10 @@ name (optional) the button's label. They are shown as buttons under the
 reply (shinychat suggestions); they are not sent to the model.}
 
 \item{context_first}{Logical. \code{FALSE} (default): the model gets the user's
-text, then the per-turn system-reminder (date and time, ...), then the
-context \code{on_user_prompt} added. \code{TRUE}: the context first, then the
-reminder, then the user's text. Use it when the context is the same in
+text, then the per-turn system-reminder (date and time, ...) and the
+context \code{on_user_prompt} added, as a separate text part of the same user
+message. \code{TRUE}: that part (the context first, then the reminder) before
+the user's text. Use it when the context is the same in
 every conversation (e.g. what a project contains): it then becomes part
 of the prompt prefix the provider caches across conversations, which the
 user's words and the minute-stamped reminder in front of it prevent.

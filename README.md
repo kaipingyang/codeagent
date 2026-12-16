@@ -493,6 +493,15 @@ codeagent_client(chat, system_prompt = "You are a support agent for ...")  # rep
 codeagent_client(chat, system_prompt = system_prompt_file("agent/prompt.md"))
 ```
 
+Per-turn context -- date/time, working directory, memories, live canvas
+components, background-agent results and context an `on_user_prompt` /
+UserPromptSubmit hook adds -- is sent in a `<system-reminder>` as its own text
+part of the user's message (an `ellmer::ContentText` after the user's text; before
+it with `context_first = TRUE`), never joined to the user's words. A turn's user
+text without that context is what titles, the session list, replay and exports
+show; sessions written before keep the reminder joined to the text and are
+stripped the same way.
+
 ### Multi-agent teams
 
 ```r
