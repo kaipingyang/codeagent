@@ -7,6 +7,13 @@
   the mirror repository kaipingyang/shinychat-pkg-r-mirror, because Posit
   Connect's packrat cannot install a monorepo subdirectory.
 
+* History writes codeagent makes itself (concluding a closed page's
+  exchange, settling it, recording a failed exchange, the canvas snapshot)
+  now report a failure in the server log with its cause instead of failing
+  silently. If the R process dies mid-reply, the conversation opens as
+  shinychat's interrupted, read-only view (New chat continues); checked by
+  the e2e gate.
+
 * Under shinychat history the last exchange is saved as a valid,
   continuable checkpoint even when the page is closed, reloaded or left the
   moment the reply finished. Before, it stayed a `candidate` (settled only on

@@ -51,3 +51,9 @@ test, candidates for the same upstream request):
 - The recorded-turn check rejects values with closures and does not
   terminate on a `POSIXlt`; codeagent's result normalizer records static
   HTML and `POSIXct`.
+- A conversation whose last exchange is still `pending` or a `candidate` when
+  it is opened (the R process died mid-reply or mid-settle) opens as an
+  isolated, display-only view ("This conversation was interrupted and can be
+  viewed but not continued", New chat); the interrupted exchange -- and a
+  completed but unsettled last reply -- is not shown
+  (`hist_v2_record_requires_isolation()`). Same with `chat_server()`.
