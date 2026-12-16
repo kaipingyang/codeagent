@@ -25,7 +25,9 @@
 # the start, transport error mid-stream) is shown once, as codeagent's
 # message, never also as a notification. With history the page may also be
 # closed the moment a reply is shown (saved, reopened, continued), and the R
-# process may die mid-reply (the conversation opens read-only; New chat works).
+# process may die mid-reply (the conversation opens read-only; New chat works),
+# and a store that cannot be written is reported by a notification without its
+# cause.
 # With history (dsh) additionally: the reply is saved and restored on reload,
 # Edit makes a branch (sibling navigation), Stop is followed by Retry.
 
@@ -349,6 +351,23 @@ check_crash_recovery <- function(b, app, layout, shield) {
   list(app = app, b = b)
 }
 
+# The history store cannot be written (made read-only): the open page gets
+# shinychat's error notification with its fixed text, never the cause (a
+# path; under a Data Shield possibly a protected value); the reply still shows.
+check_store_failure <- function(b, app, layout) {
+  dirs <- unique(dirname(list.files(file.path(app$root, "home"), pattern = "^record\\.json$",
+                                    recursive = TRUE, full.names = TRUE, all.files = TRUE)))
+  files <- list.files(dirs, full.names = TRUE)
+  Sys.chmod(c(dirs, files), "555")
+  on.exit(Sys.chmod(c(dirs, files), "755"), add = TRUE)
+  send_and_wait(b, "this one cannot be saved", paste(layout, "reply while the store is read-only"))
+  wait_for(b, "[...document.querySelectorAll('#shiny-notification-panel .shiny-notification')].some(e => /Could not (save|settle) conversation/.test(e.textContent))",
+           paste(layout, "save failure notification"))
+  page <- js(b, "document.body.innerText")
+  assert(!grepl("Permission denied|cannot open|record\\.json|/home/", page), layout,
+         ": the save failure's cause reached the page")
+}
+
 # A failed request (HTTP error at the start, transport error mid-stream) is
 # shown once: codeagent's message, no notification; raw details only without
 # a Data Shield; with history Retry is offered. The next message sends.
@@ -388,12 +407,22 @@ for (layout in layouts) {
         b <- check_close_after_reply(b, app, layout)
         crashed <- check_crash_recovery(b, app, layout, shield)
         app <- crashed$app; b <- crashed$b
+        check_store_failure(b, app, layout)
       }
       "ok"
     }, error = function(e) conditionMessage(e))
     if (!is.null(b)) try(b$close(), silent = TRUE)
+    logs <- list.files(app$root, pattern = "\\.log\\.stderr$", full.names = TRUE)
+    lines <- unlist(lapply(logs, function(f) {
+      x <- readLines(f, warn = FALSE)
+      # the read-only store step (check_store_failure) fails on purpose
+      if (grepl("restart", f)) {
+        x <- x[!grepl("Could not (save|settle) conversation|codeagent\\] history:", x)]
+      }
+      x
+    }))
     errs <- grep("Could not save|Could not capture|Error in |Warning: Error|Unhandled",
-                 readLines(paste0(app$log, ".stderr"), warn = FALSE), value = TRUE)
+                 lines, value = TRUE)
     for (p in launched) if (p$is_alive()) p$kill()
     launched <- list()
     if (identical(res, "ok") && length(errs)) res <- paste("server errors:", paste(head(errs, 5), collapse = " | "))
