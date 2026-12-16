@@ -57,3 +57,31 @@ test_that("the host's suggestions come back as UI for the turn's stream", {
   expect_match(as.character(ui), "go on", fixed = TRUE)
   expect_null(suppressMessages(.host_turn_end_ui(function(info) stop("x"), chat, 0L, "q", "a")))
 })
+
+test_that("a turn closes with the reply, the request-failed message, or nothing after Stop", {
+  ok <- function() list(text = "reply", finish = list(note = NULL))
+  boom <- function() stop("finalizer failed SECRET-0002")
+  ui_fn <- function(info) c("next")
+  chat <- ellmer::chat_anthropic(model = "claude-sonnet-4-6")
+  r <- .turn_close(NULL, TRUE, FALSE, ok, TRUE, ui_fn, chat, 0L, "q")
+  expect_identical(r$show[[1]], "reply"); expect_length(r$show, 2L)
+  expect_true(r$suggested); expect_false(r$fail)
+  # under history a stopped turn shows nothing and runs no host code
+  r <- .turn_close(NULL, TRUE, TRUE, boom, TRUE, function(i) stop("no"), chat, 0L, "q")
+  expect_length(r$show, 0L); expect_null(r$value); expect_false(r$fail)
+  # a finalizer error becomes the fixed request-failed message, never a raw one
+  r <- .turn_close(NULL, TRUE, FALSE, boom, TRUE, NULL, chat, 0L, "q")
+  expect_true(r$fail)
+  expect_false(grepl("SECRET-0002", r$show[[1]], fixed = TRUE))
+  # without history a failure is shown but the exchange does not fail
+  r <- .turn_close(simpleError("x"), FALSE, FALSE, ok, FALSE, NULL, chat, 0L, "q")
+  expect_false(r$fail); expect_match(r$show[[1]], "Request failed", fixed = TRUE)
+})
+
+test_that("an input admitted while a reply runs is answered and recorded as failed", {
+  g <- .history_busy_answer()
+  first <- g()
+  expect_match(first, "still running", fixed = TRUE)
+  second <- tryCatch(g(), error = function(e) e)
+  expect_s3_class(second, "codeagent_request_failed")
+})

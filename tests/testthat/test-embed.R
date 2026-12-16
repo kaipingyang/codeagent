@@ -281,7 +281,7 @@ test_that("shinychat history: a blocked turn concludes its exchange and saves co
   })
 })
 
-test_that("shinychat history: a failed request is recorded as failed, without the raw error", {
+test_that("shinychat history: a failed request is recorded as failed (Retry offered)", {
   home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
   store_dir <- withr::local_tempdir()
   client <- .embed_client(permission_mode = "plan")     # its endpoint is unreachable

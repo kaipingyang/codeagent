@@ -137,7 +137,7 @@ type_into <- function(b, selector, text) {
 send <- function(b, text) {
   wait_for(b, composer_ready, "composer ready")
   type_into(b, ".shiny-chat-composer .ProseMirror", text)
-  for (i in 1:20) {
+  for (i in 1:120) {   # history may wait for codeagent's deferred setup
     Sys.sleep(0.5)
     held <- js(b, "document.querySelector('.shiny-chat-composer .ProseMirror').textContent")
     if (!nzchar(held)) return(invisible(TRUE))
@@ -218,6 +218,12 @@ check_history <- function(b, layout) {
   wait_for(b, composer_ready, paste(layout, "Retry finished"), 60)
   assert(js(b, "document.querySelectorAll('.shiny-chat-sibling-nav').length") >= 1L,
          layout, ": Retry did not make a sibling")
+
+  # A local slash command is an exchange too; the next message still sends.
+  send(b, "/help")
+  wait_for(b, sprintf("%s.textContent.includes('Slash commands')", MSGS), paste(layout, "/help answer"))
+  wait_for(b, composer_ready, paste(layout, "composer after /help"))
+  send_and_wait(b, "after help", paste(layout, "reply after /help"))
 }
 
 check_shield <- function(b, layout) {
