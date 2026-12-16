@@ -39,7 +39,9 @@ NULL
   paste0(substr(x, 1L, n - 1L), "\u2026")
 }
 
-.slash_command_defs <- function(cwd = getwd(), skills = NULL) {
+# `local_echo`: TRUE under shinychat history, where a local command is an
+# exchange like any input (the browser echoes it and the owner admits it).
+.slash_command_defs <- function(cwd = getwd(), skills = NULL, local_echo = FALSE) {
   local_desc <- c(
     model    = "Switch the model", compact = "Compact the context now",
     clear    = "Clear the conversation", rewind = "Rewind the last turn(s)",
@@ -54,7 +56,7 @@ NULL
   # invocation is still visible in the chat log (matching assistant-ui /
   # Claude Code convention) without a hanging loading state.
   local_defs <- lapply(.LOCAL_COMMANDS, function(nm) {
-    list(name = nm, description = unname(local_desc[nm]) %||% nm, echo = FALSE)
+    list(name = nm, description = unname(local_desc[nm]) %||% nm, echo = isTRUE(local_echo))
   })
 
   # Skill commands: echo = TRUE (shinychat's default for handler-backed
@@ -84,7 +86,9 @@ NULL
 
 # Send the command definitions to the client typeahead (shinychat protocol).
 .send_slash_commands <- function(session, cwd = getwd(), id = "chat", skills = NULL) {
-  defs <- tryCatch(.slash_command_defs(cwd, skills), error = function(e) list())
+  defs <- tryCatch(.slash_command_defs(cwd, skills,
+                                       local_echo = !is.null(.history_owner(session, id))),
+                   error = function(e) list())
   if (!length(defs)) return(invisible(FALSE))
   resolved <- tryCatch(session$ns(id), error = function(e) id)
   if (is.null(resolved) || !nzchar(resolved)) resolved <- id
@@ -123,7 +127,8 @@ NULL
 #' @keywords internal
 server_slash <- function(input, session, cwd = getwd(), id = "chat",
                          stream_task = NULL,
-                         chat = NULL, settings = NULL, state = NULL) {
+                         chat = NULL, settings = NULL, state = NULL,
+                         start_turn = NULL) {
   # Register commands once the client has connected (after the first flush).
   tryCatch(
     session$onFlushed(function() .send_slash_commands(session, cwd, id, settings$skills),
@@ -134,6 +139,22 @@ server_slash <- function(input, session, cwd = getwd(), id = "chat",
   shiny::observeEvent(input[[paste0(id, "_slash_command")]], {
     parsed <- .slash_parse_selection(input[[paste0(id, "_slash_command")]])
     if (is.null(parsed)) return()
+    # Under shinychat history an echoed command (local or skill) is an input
+    # like a typed message: the owner admits it (answering the browser, which
+    # holds it) and the turn answers that exchange, as chat_server() does.
+    # start_turn() runs local commands with the exchange's stream.
+    owner <- .history_owner(session, id)
+    if (!is.null(owner) && isTRUE(input[[paste0(id, "_slash_command")]]$echo)) {
+      val <- paste0("/", parsed$name,
+                    if (nzchar(parsed$args)) paste0(" ", parsed$args) else "")
+      data <- input[[paste0(id, "_slash_command")]]
+      admitted <- tryCatch(owner$admit_wire_input(data, function(attachments) val,
+                                                  source = "slash"),
+                           error = function(e) NULL)
+      if (!is.null(admitted) && is.function(start_turn))
+        tryCatch(start_turn(admitted, source = "slash"), error = function(e) NULL)
+      return()
+    }
     if (isTRUE(shiny::isolate(tryCatch(state$busy, error = function(e) FALSE))))
       return()   # a local command (e.g. /compact) is still in progress
 
@@ -160,11 +181,13 @@ server_slash <- function(input, session, cwd = getwd(), id = "chat",
 
     # Skill command: run through the shared stream_task, which injects the
     # skill prompt (.preprocess_input -> load_skill_prompt) before streaming.
-    if (!is.null(stream_task)) {
+    val <- paste0("/", parsed$name,
+                  if (nzchar(parsed$args)) paste0(" ", parsed$args) else "")
+    if (is.function(start_turn)) {
+      tryCatch(start_turn(val), error = function(e) NULL)
+    } else if (!is.null(stream_task)) {
       if (isTRUE(tryCatch(stream_task$status() == "running", error = function(e) FALSE)))
         return()
-      val <- paste0("/", parsed$name,
-                    if (nzchar(parsed$args)) paste0(" ", parsed$args) else "")
       tryCatch(stream_task$invoke(val), error = function(e) NULL)
     }
   })

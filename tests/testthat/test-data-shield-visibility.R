@@ -114,8 +114,10 @@ test_that("the Shiny chat asks before sending a pasted table, and tells the user
   expect_match(src, "can_ask = is.function(ask_q)", fixed = TRUE)
   expect_match(src, "Send it to the model", fixed = TRUE)
   expect_match(src, "continue_after_host(ig$input %||% actual_input)", fixed = TRUE)
-  expect_match(src, ".gate_note(session, .input_gate_user_note(ig))", fixed = TRUE)
-  expect_match(src, "chat_append(\"chat\", \"Not sent", fixed = TRUE)   # ends the waiting state
+  expect_match(src, "note(.input_gate_user_note(ig))", fixed = TRUE)
+  # without history the note is its own message (with history it opens the turn's stream)
+  expect_match(src, ".gate_note(session, n)", fixed = TRUE)
+  expect_match(src, "show(\"Not sent: you chose not to send", fixed = TRUE)   # ends the waiting state
 })
 
 # ---- the card never reaches the model ----------------------------------------

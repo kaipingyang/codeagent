@@ -962,7 +962,11 @@ render_artifact <- function(artifact, mode = c("panel", "bubble")) {
   }
   preserved_extra$codeagent <- NULL
   new_extra <- res@extra
-  if (inherits(original_display, "shinychat_tool_result_display")) {
+  # An official display recorded as a plain list (history writes JSON; see
+  # .record_safe_extra()) keeps the constructor's show_request field.
+  official <- inherits(original_display, "shinychat_tool_result_display") ||
+    (is.list(original_display) && is.logical(original_display$show_request))
+  if (official) {
     new_extra$display <- .safe_official_tool_display(
       original_display, value,
       tool_result_artifact(res)$title %||% title,

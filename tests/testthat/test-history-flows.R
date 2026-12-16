@@ -1,0 +1,256 @@
+# Turn flows under shinychat history, against a fake streaming model
+# (webfakes, no network). What the store keeps and what the browser is shown.
+
+skip_if_not_installed("webfakes")
+skip_if_not(utils::packageVersion("shinychat") >= "0.5.1.9000")
+
+# A streaming OpenAI-compatible model that always answers `reply`.
+.sse_model <- function(reply) {
+  force(reply)
+  app <- webfakes::new_app()
+  app$post("/v1/chat/completions", function(req, res) {
+    chunk <- function(delta, finish = NULL) paste0("data: ", jsonlite::toJSON(list(
+      id = "c1", object = "chat.completion.chunk", created = 1L, model = "m",
+      choices = list(list(index = 0L, delta = delta, finish_reason = finish))),
+      auto_unbox = TRUE, null = "null"), "\n\n")
+    body <- paste0(chunk(list(role = "assistant", content = reply)),
+                   chunk(setNames(list(), character()), "stop"),
+                   "data: [DONE]\n\n")
+    res$set_header("Content-Type", "text/event-stream")$send(body)
+  })
+  webfakes::new_app_process(app)
+}
+
+.flow_client <- function(url, shield = NULL) {
+  chat <- ellmer::chat_openai_compatible(base_url = url, model = "m",
+                                         credentials = function() "k")
+  codeagent_client(chat, register_tools = FALSE, permission_mode = "plan",
+                   data_shield = shield,
+                   cwd = withr::local_tempdir(.local_envir = parent.frame(2)))
+}
+
+.flow_shield <- function(on_fail) {
+  sh <- DataShield$new(strategies = list(shield_egress(max_rows = 0L), shield_regex(),
+                                         shield_prompt(on_fail)))
+  sh$register_data(data.frame(subject_id = sprintf("SUBJECT%03d", 1:50)), name = "d")
+  sh
+}
+
+.flow_opts <- function(dir) shinychat::history_options(
+  restore_mode = "none", title = NULL, scope = "u1",
+  store = shinychat::FileConversationStore$new(dir = dir))
+
+.flow_pump <- function(session, owner, n = 200) {
+  for (i in seq_len(n)) {
+    later::run_now(0.02); session$flushReact()
+    rec <- owner$record
+    if (!is.null(rec) && !identical(rec@nodes[[rec@active_leaf]]@status, "pending") &&
+        !.stream_is_running(session$userData$srv$stream_task)) break
+  }
+}
+
+.flow_send <- function(session, owner, text) {
+  val <- owner$admit_wire_input(list(text = text, client_message_id = paste0("m", sample.int(1e6, 1))),
+                                function(attachments) list(text))
+  session$setInputs(chat_user_input = val)
+  .flow_pump(session, owner)
+}
+
+# What a conversation's record holds: the display (each node's messages,
+# what the browser is sent on replay) or the model context (node state).
+.flow_record <- function(dir, part = c("messages", "state")) {
+  part <- match.arg(part)
+  f <- list.files(dir, pattern = "^record\\.json$", recursive = TRUE, full.names = TRUE)
+  paste(vapply(f, function(x) {
+    r <- jsonlite::fromJSON(x, simplifyVector = FALSE)
+    as.character(jsonlite::toJSON(lapply(r$nodes, `[[`, part), auto_unbox = TRUE))
+  }, ""), collapse = "\n")
+}
+
+.flow_leaf <- function(owner) owner$record@nodes[[owner$record@active_leaf]]
+
+test_that("a shielded reply: the display stored is gated, the model context is raw", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  web <- .sse_model("Patient SUBJECT003 is fine.")
+  dir <- withr::local_tempdir()
+  client <- .flow_client(web$url("/v1"), shield = .flow_shield("redact"))
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client,
+                                             history = .flow_opts(dir))
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    .flow_send(session, owner, "how is the patient?")
+    expect_identical(.flow_leaf(owner)@status, "ok")
+    ui <- .flow_record(dir, "messages")
+    expect_false(grepl("SUBJECT003", ui, fixed = TRUE))     # what the browser gets
+    expect_true(nzchar(ui))
+    expect_true(grepl("SUBJECT003", .flow_record(dir, "state"), fixed = TRUE))  # model context
+  })
+})
+
+test_that("a failed request under a shield: failed exchange, raw error withheld", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  dir <- withr::local_tempdir()
+  client <- .flow_client("http://127.0.0.1:1/v1", shield = .flow_shield("redact"))
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client,
+                                             history = .flow_opts(dir))
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    suppressWarnings(.flow_send(session, owner, "hello"))
+    expect_identical(.flow_leaf(owner)@status, "error")
+    ui <- .flow_record(dir, "messages")
+    expect_true(grepl("Details withheld", ui, fixed = TRUE))
+    expect_false(grepl("<summary>Details", ui, fixed = TRUE))
+    expect_false(grepl("127.0.0.1", ui, fixed = TRUE))
+    expect_false(grepl("127.0.0.1", .flow_record(dir, "state"), fixed = TRUE))
+  })
+})
+
+test_that("an input-gate block answers the exchange and the next message is admitted", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  web <- .sse_model("ok")
+  dir <- withr::local_tempdir()
+  client <- .flow_client(web$url("/v1"), shield = .flow_shield("block"))
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client,
+                                             history = .flow_opts(dir))
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    .flow_send(session, owner, "look up SUBJECT002")
+    expect_identical(.flow_leaf(owner)@status, "ok")
+    expect_match(.flow_record(dir, "messages"), "blocked", fixed = TRUE)
+    expect_length(client$chat$get_turns(), 0L)                # never reached the model
+    .flow_send(session, owner, "hello")
+    expect_identical(.flow_leaf(owner)@status, "ok")
+    expect_length(Filter(function(n) !is.null(n@input), owner$record@nodes), 2L)
+  })
+})
+
+test_that("a pasted table asks first: send, don't send and dismiss all conclude", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  web <- .sse_model("thanks")
+  dir <- withr::local_tempdir()
+  client <- .flow_client(web$url("/v1"), shield = .flow_shield("ask"))
+  table <- paste(sprintf("row %d\t%d\t%d\t%d", 1:6, 11:16, 21:26, 31:36), collapse = "\n")
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client,
+                                             history = .flow_opts(dir))
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    state <- session$userData$srv$state
+    answer <- function(value) {
+      val <- owner$admit_wire_input(list(text = table, client_message_id = paste0("t", sample.int(1e6, 1))),
+                                    function(a) list(table))
+      session$setInputs(chat_user_input = val)
+      for (i in 1:20) { later::run_now(0.02); session$flushReact() }
+      expect_identical(shiny::isolate(state$pending_interaction$type), "question")
+      expect_identical(.flow_leaf(owner)@status, "pending")
+      if (identical(value, "dismiss")) .clear_interactions(state) else .resolve_pending(state, value)
+      .flow_pump(session, owner)
+      .flow_leaf(owner)@status
+    }
+    expect_identical(answer("Don't send"), "ok")
+    expect_match(.flow_record(dir, "messages"), "Not sent", fixed = TRUE)
+    expect_identical(answer("dismiss"), "ok")
+    expect_identical(answer("Send it to the model"), "ok")
+    expect_match(.flow_record(dir, "messages"), "thanks", fixed = TRUE)
+  })
+})
+
+test_that("a typeahead local command is an exchange under history", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  dir <- withr::local_tempdir()
+  client <- .flow_client("http://127.0.0.1:1/v1")
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client,
+                                             history = .flow_opts(dir))
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    defs <- .slash_command_defs(local_echo = TRUE)
+    expect_true(isTRUE(Filter(function(d) identical(d$name, "help"), defs)[[1]]$echo))
+    session$setInputs(chat_slash_command = list(command = "help", userText = "", echo = TRUE,
+                                                client_message_id = "s1"))
+    .flow_pump(session, owner)
+    expect_identical(.flow_leaf(owner)@status, "ok")
+    expect_identical(.flow_leaf(owner)@input@segments[[1]]$content, "/help")
+    expect_match(.flow_record(dir, "messages"), "Slash commands", fixed = TRUE)
+  })
+})
+
+test_that("history restore: current prompt back, legacy fallback only on open, state reset per conversation", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  client <- .flow_client("http://127.0.0.1:1/v1")
+  chat <- client$chat; cwd <- client$settings$cwd
+  state <- shiny::reactiveValues(session_id = "x", iteration = 7L,
+                                 compaction_ctrl = CompactionController$new(),
+                                 resource_state = ContentReplacementState$new(),
+                                 budget_tracker = BudgetTracker$new())
+  old <- ellmer::chat_anthropic(model = "claude-sonnet-4-6")
+  old$set_turns(list(ellmer::Turn("user", "first"), ellmer::Turn("assistant", "log answer"),
+                     ellmer::Turn("user", "second"), ellmer::Turn("assistant", "log 2")))
+  sid <- save_session(old, cwd)
+  legacy <- list(codeagent_session_id = sid)
+  parent <- list(ellmer::Turn("user", "first"), ellmer::Turn("assistant", "shown answer"))
+
+  # Edit / Retry of a legacy record: the owner's parent context is kept
+  chat$set_turns(parent); chat$set_system_prompt("RECORDED OLD PROMPT")
+  .history_restore_values(legacy, chat, client$settings, state, cwd,
+                          operation = "resubmit", other_conversation = FALSE,
+                          prompt = "LIVE PROMPT")
+  expect_identical(chat$get_turns()[[2]]@text, "shown answer")
+  expect_identical(chat$get_system_prompt(), "LIVE PROMPT")
+  expect_identical(shiny::isolate(state$iteration), 7L)        # same conversation
+  .history_restore_values(legacy, chat, client$settings, state, cwd,
+                          operation = "navigate", other_conversation = FALSE)
+  expect_length(chat$get_turns(), 2L)
+
+  # opening it: the model continues from the session log; another
+  # conversation resets the per-conversation state
+  # (a branch switch is logged as a rewind, so open a log that has none)
+  sid2 <- save_session(old, cwd)
+  .history_restore_values(list(codeagent_session_id = sid2), chat, client$settings, state, cwd,
+                          operation = "open", other_conversation = TRUE)
+  expect_identical(chat$get_turns()[[4]]@text, "log 2")
+  expect_identical(shiny::isolate(state$iteration), 0L)
+  expect_identical(shiny::isolate(state$session_id), sid2)
+})
+
+test_that("the restore operation is read from the owner's phase", {
+  fake <- function(phases) {
+    o <- new.env(); o$.__enclos_env__ <- new.env()
+    o$.__enclos_env__$private <- list(phases = phases); o
+  }
+  expect_identical(.history_operation(fake(list(staging = list(node_id = "n")))), "resubmit")
+  expect_identical(.history_operation(fake(list(replaying = TRUE))), "navigate")
+  expect_identical(.history_operation(fake(list(restoring_values = new.env()))), "open")
+  expect_identical(.history_operation(NULL), "open")
+})
+
+test_that("a shield turns host title functions off too", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  client <- .flow_client("http://127.0.0.1:1/v1", shield = .flow_shield("redact"))
+  opts <- shinychat::history_options(restore_mode = "none", scope = "u1", store = "memory",
+                                     title = function(turns) "T")
+  shiny::testServer(function(input, output, session)
+    expect_warning(codeagent_server(input, output, session, client, history = opts),
+                   "title function ignored"), {
+    session$flushReact()
+    expect_null(.history_owner(session)$.__enclos_env__$private$title_option)
+  })
+})
+
+test_that("without a shinychat history the chat UI is released", {
+  sent <- list()
+  session <- list(sendCustomMessage = function(type, msg) sent[[length(sent) + 1L]] <<- list(type, msg),
+                  ns = function(x) x)
+  .history_release_composer(session)
+  expect_identical(sent[[1]][[1]], "shinyChatMessage")
+  expect_identical(sent[[1]][[2]]$action$type, "history_update")
+  expect_false(sent[[1]][[2]]$action$enabled)
+})

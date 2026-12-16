@@ -15,8 +15,11 @@ the defaults described above (except \code{id}).}
 
 \item{footer}{Optional extra UI placed under the interaction bar.}
 
-\item{history}{If \code{TRUE}, show shinychat's conversation history selector;
-pair it with \code{codeagent_server(history = shinychat::history_options(...))}.}
+\item{history}{If \code{TRUE}, the chat is driven by shinychat's conversation
+history (history selector, Edit and Retry, restore on reload); pair it
+with \code{codeagent_server(history = shinychat::history_options(...))}, which
+unlocks the send box. \code{FALSE} (default) for no history or
+\code{history = "codeagent"}.}
 }
 \value{
 A Shiny tag.

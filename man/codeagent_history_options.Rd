@@ -2,36 +2,40 @@
 % Please edit documentation in R/history_shinychat.R
 \name{codeagent_history_options}
 \alias{codeagent_history_options}
-\title{shinychat history over codeagent's session log}
+\title{shinychat history stored with codeagent's project data}
 \usage{
 codeagent_history_options(cwd = getwd(), user = NULL, max_store_mb = NULL, ...)
 }
 \arguments{
-\item{cwd}{Project directory; selects the session directory.}
+\item{cwd}{Project directory; selects the store directory.}
 
 \item{user}{Partition key. A string, or \verb{function(session)} returning one.
 The default uses the authenticated \code{session$user}, else the account name
-running the app. Sessions saved before owners were recorded belong to the
-account running the app.}
+running the app.}
 
 \item{max_store_mb}{Size limit per user and project. \code{NULL} (default): no
-limit. A number lets shinychat delete the oldest session logs of that user
-and project once the limit is exceeded.}
+limit. A number lets shinychat delete that user's oldest conversations once
+the limit is exceeded.}
 
 \item{...}{Further arguments to \code{\link[shinychat:history_options]{shinychat::history_options()}} (e.g.
-\code{restore_mode}, \code{title}).}
+\code{restore_mode}, \code{title}). \code{title} defaults to \code{NULL} here: the first user
+message, no extra model call.}
 }
 \value{
 A shinychat history configuration.
 }
 \description{
-A \code{\link[shinychat:history_options]{shinychat::history_options()}} for personal use: the history column lists
-every codeagent session of the project -- earlier ones included -- straight
-from codeagent's session log, without a second copy of any conversation.
-Renames and titles are kept in the log; opening a conversation lets the model
-continue from its saved context. Conversations are partitioned by user.
+A \code{\link[shinychat:history_options]{shinychat::history_options()}} for personal use: conversations (with
+their Edit / Retry branches) are kept in a \link[shinychat:FileConversationStore]{shinychat::FileConversationStore}
+under codeagent's project directory (\verb{<codeagent home>/projects/<project>/ history/}), one partition per user. Opening a conversation continues the
+model from the context the history recorded; codeagent's session log
+(\code{\link[=save_session]{save_session()}}) is still written for each conversation. Like the
+session log, the store holds the model's context (raw replies, thinking,
+injected \verb{<system-reminder>} context, the system prompt) and each message
+as typed, including one the Data Shield input gate blocked; the browser is
+only sent what the user saw (see \code{\link[=codeagent_server]{codeagent_server()}}).
 }
 \details{
-\code{codeagent_app(ui_layout = "dsh")} uses it. A deployed host app keeps
-shinychat's own history instead: \code{codeagent_server(history = shinychat::history_options(...))} with the store of its choice.
+\code{codeagent_app(ui_layout = "dsh")} uses it. A deployed host app passes its
+own \code{shinychat::history_options()} to \code{codeagent_server(history = )}.
 }

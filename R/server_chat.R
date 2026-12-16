@@ -33,6 +33,72 @@ NULL
   NULL
 }
 
+# What the turn's display stream shows for one model chunk: everything live,
+# or in buffered mode only the (gated) tool cards.
+.turn_display_chunk <- function(chunk, buffered, settings, chat) {
+  if (isTRUE(buffered)) .buffered_display_chunk(chunk, settings, chat) else chunk
+}
+
+# What closes the reply once the model is done: in buffered mode the whole
+# finalized (gated) text, otherwise only the finish note (the text streamed
+# live). NULL for nothing.
+.turn_tail_text <- function(finalized, buffered) {
+  if (isTRUE(buffered)) {
+    txt <- finalized$text %||% ""
+    return(if (nzchar(txt)) txt else NULL)
+  }
+  note <- finalized$finish$note
+  if (is.null(note)) NULL else paste0("\n\n", note)
+}
+
+# The visible message for a failed request. Fail-closed (kiro round-4 #1): in
+# buffered mode conditionMessage(e) may embed a protected value (mid-stream
+# error), so the raw error is withheld. Either way lead with the plain-words
+# reason (busy / timeout / ...).
+.request_failed_text <- function(e, buffered) {
+  friendly <- tryCatch(model_error_message(e, getOption("codeagent.notice_lang", "en")),
+                       error = function(e2) "")
+  if (isTRUE(buffered))
+    paste0("\n\n**Request failed.** ", friendly,
+           "\n\nDetails withheld by the buffered safety renderer.")
+  else
+    paste0("\n\n**Request failed.** ", friendly,
+           "\n\n<details><summary>Details</summary>\n\n", conditionMessage(e),
+           "\n\n</details>")
+}
+
+# How a turn's display stream closes once the model stream ended, kept out of
+# the coroutine. Returns what to show, the finalized reply (NULL when none),
+# whether host suggestions were produced, and whether the exchange fails.
+# Under history a stopped turn shows nothing more (shinychat no longer reads
+# the stream). Errors of the finalizer or the host code become the same
+# request-failed message as a model error (never a raw notification).
+.turn_close <- function(failed, owned, interrupted, finalize, buffered,
+                        turn_end_fn, chat, round_start, prompt) {
+  out <- list(show = list(), value = NULL, suggested = FALSE, fail = FALSE)
+  if (isTRUE(owned) && isTRUE(interrupted)) return(out)
+  if (is.null(failed)) {
+    suggest <- isTRUE(owned) && is.function(turn_end_fn)
+    r <- tryCatch({
+      value <- finalize()
+      ui <- if (suggest) .host_turn_end_ui(turn_end_fn, chat, round_start, prompt,
+                                           value$text %||% "")
+      list(value = value, ui = ui)
+    }, error = function(e) e)
+    if (!inherits(r, "error")) {
+      out$value <- r$value
+      out$suggested <- suggest
+      out$show <- Filter(Negate(is.null), list(.turn_tail_text(r$value, buffered), r$ui))
+      return(out)
+    }
+    failed <- r
+  }
+  if (isTRUE(interrupted)) return(out)
+  out$show <- list(.request_failed_text(failed, buffered))
+  out$fail <- isTRUE(owned)
+  out
+}
+
 .gated_tool_request <- function(req, settings, chat) {
   args <- req@arguments
   if (!length(args)) return(req)
@@ -45,7 +111,7 @@ NULL
 }
 
 server_chat <- function(input, output, session, chat, settings,
-                         state, cwd, chat_server_mod = NULL,
+                         state, cwd,
                          drawer_id = NULL) {
 
   # Tool result store (button_id -> ContentToolResult) and a source registry
@@ -55,15 +121,6 @@ server_chat <- function(input, output, session, chat, settings,
 
   # Stream controller for cancellation (ESC / stop button)
   stream_ctrl <- tryCatch(ellmer::stream_controller(), error = function(e) NULL)
-
-  # Register slash commands via shinychat's native $slash_command() API.
-  # This replaces the old ca_slash_commands / agent.js dropdown.
-  if (!is.null(chat_server_mod)) {
-    .register_slash_commands(
-      chat_server_mod, chat, settings, state, session, cwd,
-      is_running = function() identical(
-        tryCatch(stream_task$status(), error = function(e) ""), "running"))
-  }
 
   # Push a tool result into the right Output panel via the typed dispatcher.
   # The right panel re-renders the PANEL view from the artifact data source
@@ -143,12 +200,26 @@ server_chat <- function(input, output, session, chat, settings,
   })
 
   # ------------------------------------------------------------------
-  # ------------------------------------------------------------------
   # Streaming task (ExtendedTask + coro::async)
   # user_contents: character scalar OR list (text + ContentImage/ContentPDF)
+  # ownership: NULL (no history) or the history owner's receipt for the
+  #   exchange this turn answers (R/history_shinychat.R). Everything the turn
+  #   shows then goes through that one bound stream, so the exchange concludes.
   # ------------------------------------------------------------------
-    stream_task <- shiny::ExtendedTask$new(function(user_contents) {
+  stream_task <- shiny::ExtendedTask$new(function(user_contents, ownership = NULL) {
     .genui_begin_turn(settings)
+    show <- function(x) tryCatch(.show_turn(session, x, ownership),
+                                 error = function(e) promises::promise_reject(e))
+    # Notes shown before the reply: their own message without history, the
+    # start of the turn's stream with it.
+    pre_notes <- new.env(parent = emptyenv())
+    pre_notes$x <- character(0)
+    note <- function(n) {
+      if (is.null(n)) return(invisible(NULL))
+      if (is.null(ownership)) .gate_note(session, n)
+      else pre_notes$x <- c(pre_notes$x, n)
+      invisible(NULL)
+    }
     # Extract text for skill-prompt injection; keep full contents for LLM
     text_part <- .user_input_text(user_contents)
 
@@ -169,12 +240,9 @@ server_chat <- function(input, output, session, chat, settings,
     # hook's message; added context rides with the system-reminder.
     if (is.environment(settings$host_prompt_pending)) settings$host_prompt_pending$p <- NULL   # never a stale one
     ups <- .run_user_prompt_submit(settings, text_part)
-    if (identical(ups$action, "block")) {
-      tryCatch(shinychat::chat_append(
-        "chat", ups$message %||% "[Blocked by UserPromptSubmit hook]", session = session),
-        error = function(e) NULL)
-      return(promises::promise_resolve("blocked"))
-    }
+    if (identical(ups$action, "block"))
+      return(.settle_as(show(ups$message %||% "[Blocked by UserPromptSubmit hook]"),
+                        "blocked"))
 
     # Data Shield input gate (edge 1): scan typed text + attachments before the
     # turn reaches the model. This is the Shiny app's real stream path (the
@@ -183,12 +251,9 @@ server_chat <- function(input, output, session, chat, settings,
     # (default NULL = blind spot). A block ends the turn with a chat message.
     ask_q <- settings$shiny_ask_question_fn
     ig <- .input_gate_guarded(actual_input, settings, chat, can_ask = is.function(ask_q))
-    if (identical(ig$action, "block")) {
-      msg <- ig$text %||% "[Blocked by Data Shield input gate]"
-      tryCatch(shinychat::chat_append("chat", msg, session = session),
-               error = function(e) NULL)
-      return(promises::promise_resolve("blocked"))
-    }
+    if (identical(ig$action, "block"))
+      return(.settle_as(show(ig$text %||% "[Blocked by Data Shield input gate]"),
+                        "blocked"))
 
     # A promise the host's on_user_prompt returned (facts still being
     # prepared): wait for it, at most host_prompt_wait seconds, and add what it
@@ -220,10 +285,9 @@ server_chat <- function(input, output, session, chat, settings,
                                 session_id = shiny::isolate(state$session_id),
                                 additional_context = ups$additional_context,
                                 context_first = isTRUE(settings$host_context_first))
-    # Turns before this round (after any compaction above): what the round adds
-    # is appended to the history's presentation record (history_shinychat.R).
+    # Turns before this round (after any compaction above): the host's
+    # on_turn_end sees the tool calls of this round only.
     round_start <- length(tryCatch(chat$get_turns(), error = function(e) list()))
-    .presenting <- !is.null(tryCatch(attr(chat, "codeagent_presentation_chat"), error = function(e) NULL))
     if (identical(parsed$type, "skill")) {
       actual_input <- .as_skill_slash_content(
         actual_input, parsed,
@@ -245,92 +309,66 @@ server_chat <- function(input, output, session, chat, settings,
     .shield_active <- !is.null(.input_gate_shield(settings, chat))
     .citation_active <- .web_citations_enabled(settings$web_citations)
     .buffer_output <- isTRUE(.shield_active) || isTRUE(.citation_active)
+    owned <- !is.null(ownership)
+    turn_end_fn <- settings$host_turn_end
+    pre <- pre_notes$x
+    interrupted <- function() isTRUE(shiny::isolate(state$interrupt))
+
+    # The turn's one display stream. Buffered (Data Shield / citation) mode
+    # holds the model's text back: the marker bridge and output gate run on
+    # the whole reply before any of it is shown. Tool cards are not held back
+    # -- their display is the host's output for the user, and their arguments
+    # pass the same output gate (see .buffered_display_chunk) -- so a turn that
+    # runs tools shows them as it goes, and the gated text closes the message.
+    # A failed request (unreachable endpoint, auth, mid-stream error) closes it
+    # with a visible message instead of leaving a stuck spinner.
+    fin <- new.env(parent = emptyenv())
+    shown <- coro::async_generator(function() {
+      for (n in pre) yield(paste0(n, "\n\n"))
+      failed <- NULL
+      tryCatch({
+        # stream_controller resets automatically when passed to a new stream
+        # call (ellmer 0.4.1 docs confirmed), so explicit reset() is not needed.
+        stream <- do.call(
+          chat$stream_async,
+          c(stream_contents, list(stream = "content", controller = stream_ctrl))
+        )
+        for (chunk in coro::await_each(stream)) {
+          shown_chunk <- .turn_display_chunk(chunk, .buffer_output, settings, chat)
+          # After Stop nothing more is shown, but the stream is read to its
+          # end: ellmer records the partial turn only then (and shinychat
+          # captures the stopped exchange from it).
+          if (!is.null(shown_chunk) && !interrupted()) yield(shown_chunk)
+        }
+      }, error = function(e) failed <<- e)
+      if (owned && interrupted()) .history_unremind_stopped_turn(chat)
+      # Settle the canvas before the exchange concludes: history captures the
+      # canvas with it (a stopped round's ops ellmer dropped are rolled back).
+      .genui_end_turn(settings, chat)
+      closing <- .turn_close(failed, owned, interrupted(),
+                             function() .finalize_server_reply(chat, settings, citation_registry),
+                             .buffer_output, turn_end_fn, chat, round_start, text_part)
+      fin$value <- closing$value
+      fin$suggested <- closing$suggested
+      for (x in closing$show) yield(x)
+      # History records the exchange as failed and offers Retry.
+      if (isTRUE(closing$fail)) stop(.history_request_failed())
+      # The generator's last value reaches chat_append() like a chunk: end on
+      # NULL.
+      invisible(NULL)
+    })
 
     coro::async(function() {
-      # stream_controller resets automatically when passed to a new stream call
-      # (ellmer 0.4.1 docs confirmed), so explicit reset() is not needed.
-      # Wrap the stream so an unreachable endpoint / auth failure / mid-stream
-      # error surfaces as a visible message and the task leaves the "running"
-      # state (which re-enables the input) instead of leaving the user staring
-      # at a stuck streaming spinner.
-      finalized <- NULL
-      tryCatch(
-        {
-          stream <- do.call(
-            chat$stream_async,
-            c(stream_contents, list(stream = "content", controller = stream_ctrl))
-          )
-          if (isTRUE(.buffer_output)) {
-            # Buffer the model's text: the marker bridge and output gate run on
-            # the whole reply before any of it is shown. Tool cards are not
-            # held back -- their display is the host's output for the user, and
-            # their arguments pass the same output gate (see
-            # .buffered_display_chunk) -- so a turn that runs tools shows them
-            # as it goes, and the gated text closes the same message.
-            fin <- new.env(parent = emptyenv())
-            shown <- coro::async_generator(function() {
-              for (chunk in coro::await_each(stream)) {
-                card <- .buffered_display_chunk(chunk, settings, chat)
-                if (!is.null(card)) yield(card)
-              }
-              fin$value <- .finalize_server_reply(chat, settings, citation_registry)
-              # before the stream ends: shinychat saves the record when it does
-              .append_presentation(settings, chat, round_start, fin$value$text)
-              if (nzchar(fin$value$text %||% "")) yield(fin$value$text)
-            })
-            await(shinychat::chat_append("chat", shown(), session = session))
-            finalized <- fin$value
-          } else if (isTRUE(.presenting)) {
-            shown_live <- coro::async_generator(function() {
-              for (chunk in coro::await_each(stream)) yield(chunk)
-              .append_presentation(settings, chat, round_start, NULL)
-              # The generator's last value reaches chat_append() like a chunk:
-              # end on NULL, or the TRUE above is shown as text in the reply.
-              invisible(NULL)
-            })
-            await(shinychat::chat_append("chat", shown_live(), session = session))
-            finalized <- .finalize_server_reply(
-              chat, settings, citation_registry)
-            if (!is.null(finalized$finish$note))
-              await(shinychat::chat_append(
-                "chat", paste0("\n\n", finalized$finish$note), session = session))
-          } else {
-            await(shinychat::chat_append("chat", stream, session = session))
-            finalized <- .finalize_server_reply(
-              chat, settings, citation_registry)
-            if (!is.null(finalized$finish$note))
-              await(shinychat::chat_append(
-                "chat", paste0("\n\n", finalized$finish$note), session = session))
-          }
-        },
-        error = function(e) {
-          # Fail-closed error message (kiro round-4 #1): when a shield is active,
-          # conditionMessage(e) may embed a protected value (mid-stream error),
-          # so withhold the raw error from the chat; show a fixed safe message.
-          # Either way lead with the plain-words reason (busy / timeout / ...).
-          friendly <- tryCatch(model_error_message(e, getOption("codeagent.notice_lang", "en")),
-                               error = function(e2) "")
-          emsg <- if (isTRUE(.buffer_output))
-            paste0("**Request failed.** ", friendly,
-                   "\n\nDetails withheld by the buffered safety renderer.")
-          else
-            paste0("**Request failed.** ", friendly,
-                   "\n\n<details><summary>Details</summary>\n\n", conditionMessage(e),
-                   "\n\n</details>")
-          tryCatch(
-            shinychat::chat_append("chat", emsg, session = session),
-            error = function(e2) NULL
-          )
-        }
-      )
+      tryCatch(await(show(shown())), error = function(e) NULL)
+      finalized <- fin$value
 
       hooks <- tryCatch(settings$hooks_registry, error = function(e) NULL)
       if (!is.null(finalized) && !is.null(hooks)) tryCatch(
         hooks$run_assistant_message(finalized$text), error = function(e) NULL)
-
       # The host's next-step suggestions, as buttons under the reply
-      if (is.function(settings$host_turn_end)) .host_turn_end(settings$host_turn_end, chat, round_start, text_part,
-                                                               finalized$text %||% "", session)
+      if (is.function(settings$host_turn_end) && !isTRUE(fin$suggested))
+        .host_turn_end(settings$host_turn_end, chat, round_start, text_part,
+                       finalized$text %||% "", session)
 
       n_tokens <- token_count_with_estimation(chat, allow_network = FALSE)
       model_limit <- settings$model_limit %||% 200000L
@@ -379,11 +417,10 @@ server_chat <- function(input, output, session, chat, settings,
                                       paste0("pasted table: ", ig$table %||% "")), error = function(e) NULL)
           if (!identical(answer, send)) {
             # an assistant message ends the chat's waiting state (as a block does)
-            tryCatch(shinychat::chat_append("chat", "Not sent: you chose not to send the table to the model.",
-                                            session = session), error = function(e) NULL)
-            return("blocked")
+            return(.settle_as(show("Not sent: you chose not to send the table to the model."),
+                              "blocked"))
           }
-          .gate_note(session, .input_gate_user_note(list(action = "redact", sources = ig$sources)))
+          note(.input_gate_user_note(list(action = "redact", sources = ig$sources)))
           continue_after_host(ig$input %||% actual_input)
         },
         # the card went away unanswered (session closed, error): not sent, and
@@ -392,29 +429,74 @@ server_chat <- function(input, output, session, chat, settings,
           shield <- .input_gate_shield(settings, chat)
           tryCatch(shield$record_gate("dont_send", paste0("pasted table: ", ig$table %||% "",
                                                          " (no answer)")), error = function(e2) NULL)
+          if (!is.null(ownership))
+            return(.settle_as(show("Not sent."), "blocked"))
           "blocked"
         }))
     }
-    .gate_note(session, .input_gate_user_note(ig))
+    note(.input_gate_user_note(ig))
     continue_after_host(ig$input %||% actual_input)   # may be redacted; rest preserved
   })
 
-  shiny::observeEvent(input$chat_user_input, {
-    if (stream_task$status() == "running") return()
-    if (isTRUE(shiny::isolate(state$busy))) return()   # e.g. /compact in progress
-    state$interrupt <- FALSE
+  # One turn starter for typed input and for history's Edit / Retry
+  # (response_hooks$start). Under history the owner has already admitted the
+  # input: bind it to a stream first, so every exit below concludes it.
+  start_turn <- function(user_contents, source = "input") {
+    ownership <- .history_bind(session, chat, source = source)
+    if (isFALSE(ownership)) return(invisible(FALSE))
+    if (.stream_is_running(stream_task) ||
+        isTRUE(shiny::isolate(state$busy))) {   # e.g. /compact in progress
+      # The owner already admitted it: answer, and record it as failed so the
+      # user can Retry it once the running reply finished.
+      if (!is.null(ownership)) {
+        .busy_p <- .show_turn(session, .history_busy_answer(), ownership)
+      }
+      return(invisible(FALSE))
+    }
+    # Extract plain-text portion for slash-command detection
+    text_part <- .user_input_text(user_contents)
 
-    # shinychat (dev, allow_attachments = TRUE) already delivers a normalized
-    # value in input$chat_user_input:
-    #   * allow_attachments = FALSE -> a plain character scalar
-    #   * allow_attachments = TRUE  -> a contents list (text string, then one
-    #     Content object per attachment)
-    # Only an older/alternate build sends a raw {text, attachments} wire payload
-    # that still needs user_input_contents(). Detect that shape explicitly:
-    # calling user_input_contents() on an ALREADY-normalized contents list
-    # wrongly returns an empty list() -> the message is silently dropped and the
-    # downstream stream_task crashes in .preprocess_input (subscript out of
-    # bounds). See inst/experiments/capture_input/ for the captured evidence.
+    # Pre-process: local commands are handled here (not sent to LLM).
+    parsed <- tryCatch(.preprocess_input(text_part, cwd),
+                       error = function(e) list(type = "normal"))
+    if (identical(parsed$type, "command")) {
+      .handle_chat_command(parsed, chat, settings, state, session, cwd,
+                           ownership = ownership)
+      return(invisible(TRUE))
+    }
+
+    state$interrupt <- FALSE
+    # Pass full contents (text + any attachments) to the stream task. Source IDs
+    # are valid for this turn only.
+    .citation_registry_clear(citation_registry)
+    turn_owned$ownership <- ownership
+    stream_task$invoke(user_contents, ownership)
+    invisible(TRUE)
+  }
+
+  # A turn that failed before it showed anything (an error in its setup)
+  # still answers its history exchange, or the exchange stays pending and the
+  # chat refuses every later message.
+  turn_owned <- new.env(parent = emptyenv())
+  shiny::observe({
+    if (!identical(stream_task$status(), "error")) return()
+    o <- turn_owned$ownership
+    turn_owned$ownership <- NULL
+    if (!is.null(o) && isTRUE(tryCatch(o$current(), error = function(e) FALSE)))
+      .failed_p <- tryCatch(.show_turn(session, "**Request failed.** The turn could not start.", o),
+                            error = function(e) NULL)
+    invisible(NULL)   # never end an observer on a promise (it would stall the flush)
+  })
+
+  shiny::observeEvent(input$chat_user_input, {
+    # shinychat delivers a normalized value in input$chat_user_input: a
+    # contents list (text string, then one Content object per attachment), or
+    # a plain character scalar from older builds. Only an older/alternate
+    # build sends a raw {text, attachments} wire payload that still needs
+    # user_input_contents(). Detect that shape explicitly: calling
+    # user_input_contents() on an ALREADY-normalized contents list wrongly
+    # returns an empty list() -> the message is silently dropped. See
+    # inst/experiments/capture_input/ for the captured evidence.
     raw_input  <- input$chat_user_input
     user_contents <-
       if (is.list(raw_input) && !is.null(raw_input[["text"]])) {
@@ -423,22 +505,7 @@ server_chat <- function(input, output, session, chat, settings,
       } else {
         raw_input
       }
-    # Extract plain-text portion for slash-command detection
-    text_part <- .user_input_text(user_contents)
-
-    # Pre-process: local commands are handled here (not sent to LLM).
-    parsed <- tryCatch(.preprocess_input(text_part, cwd),
-                       error = function(e) list(type = "normal"))
-
-    if (identical(parsed$type, "command")) {
-      .handle_chat_command(parsed, chat, settings, state, session, cwd)
-      return()
-    }
-
-    # Pass full contents (text + any attachments) to the stream task. Source IDs
-    # are valid for this turn only.
-    .citation_registry_clear(citation_registry)
-    stream_task$invoke(user_contents)
+    start_turn(user_contents)
   })
 
   # Disable the chat input while streaming OR while a local command (e.g.
@@ -453,7 +520,12 @@ server_chat <- function(input, output, session, chat, settings,
     if (!busy) .progress_clear(session)
   })
 
-  shiny::observeEvent(input$esc, {
+  # Stop (ESC, or shinychat's stop button with enable_cancel = TRUE, which
+  # sends input$chat_cancel). Under history the owner settles the exchange as
+  # cancelled first (Retry is then offered), as chat_server() does.
+  stop_turn <- function() {
+    owner <- .history_owner(session)
+    if (!is.null(owner)) tryCatch(owner$cancel_stream(), error = function(e) NULL)
     if (stream_task$status() == "running") {
       state$interrupt <- TRUE
       .genui_cancel_turn(settings)
@@ -461,17 +533,9 @@ server_chat <- function(input, output, session, chat, settings,
       # ellmer 0.4.0+ (#840) + 0.4.1+ (#643) handle orphan tool requests and
       # AssistantPartialTurn automatically -- .patch_interrupted_chat not needed.
     }
-  })
-
-  # shinychat built-in stop button (enable_cancel = TRUE) sends input$chat_cancel
-  shiny::observeEvent(input$chat_cancel, {
-    if (stream_task$status() == "running") {
-      state$interrupt <- TRUE
-      .genui_cancel_turn(settings)
-      if (!is.null(stream_ctrl)) stream_ctrl$cancel()
-      # See note above: ellmer handles interrupts automatically.
-    }
-  })
+  }
+  shiny::observeEvent(input$esc, stop_turn())
+  shiny::observeEvent(input$chat_cancel, stop_turn())
 
   output$main_output <- shiny::renderUI({
     val <- state$main_output
@@ -520,7 +584,10 @@ server_chat <- function(input, output, session, chat, settings,
     .ui_toast(result$message, result$type)
   })
 
-  invisible(stream_task)
+  # A turn is running (the task, or a local command such as /compact).
+  busy <- function() .stream_is_running(stream_task) || isTRUE(state$busy)
+
+  invisible(list(stream_task = stream_task, start_turn = start_turn, busy = busy))
 }
 
 # ---------------------------------------------------------------------------
@@ -532,9 +599,18 @@ server_chat <- function(input, output, session, chat, settings,
 # THIN INTERPRETER: gathers read-only facts, calls the pure
 # `.chat_command_result()` (chat_commands.R) for the decision, then applies the
 # side effects (append / clear / rewind / modal / model switch / compact).
-.handle_chat_command <- function(parsed, chat, settings, state, session, cwd) {
+# `ownership`: under history, the receipt of the exchange the command answers
+# (typed into the composer): its one output goes through that stream, so the
+# exchange concludes. NULL: plain chat_append().
+.handle_chat_command <- function(parsed, chat, settings, state, session, cwd,
+                                 ownership = NULL) {
   name <- parsed$name %||% ""
   args <- parsed$args %||% ""
+  show <- function(text) tryCatch(
+    if (is.null(ownership)) shinychat::chat_append("chat", text, role = "assistant",
+                                                   session = session)
+    else .show_turn(session, text, ownership),
+    error = function(e) NULL)
 
   # Read-only facts the pure decision needs (gathered lazily -- only compute the
   # expensive token estimate for /budget).
@@ -620,10 +696,8 @@ server_chat <- function(input, output, session, chat, settings,
         if (ok) .session_sync_context(chat, cwd, shiny::isolate(state$session_id), "compact")
         tryCatch(shiny::removeNotification("ca_compact_progress", session = session),
                  error = function(e) NULL)
-        tryCatch(shinychat::chat_append("chat",
-          if (ok) "\u2705 Context compacted." else "\u274C Compact failed.",
-          role = "assistant", session = session), error = function(e) NULL)
         if (!is.null(state)) shiny::isolate(state$busy <- FALSE)
+        show(if (ok) "\u2705 Context compacted." else "\u274C Compact failed.")
       }, delay = 0.15)
       return(invisible(NULL))   # feedback appended from the deferred callback
     },
@@ -645,132 +719,9 @@ server_chat <- function(input, output, session, chat, settings,
   # Append feedback to chat (NULL means the command handled its own UI, e.g. modal
   # returned early). Use the string + role form (NOT a Turn object): shinychat's
   # React build renders a plain string reliably.
-  if (!is.null(feedback) && nzchar(feedback)) {
-    tryCatch(
-      shinychat::chat_append("chat", feedback, role = "assistant",
-                             session = session),
-      error = function(e) NULL)
-  }
-
-  invisible(NULL)
-}
-
-# ---------------------------------------------------------------------------
-# Slash command registration (shinychat native API)
-# ---------------------------------------------------------------------------
-
-# Register all slash commands on a chat_server() module via $slash_command().
-# Called once from server_chat() when chat_server_mod is available.
-# Replaces the old ca_slash_commands sendCustomMessage + agent.js dropdown.
-.register_slash_commands <- function(mod, chat, settings, state, session, cwd,
-                                     is_running = function() FALSE) {
-  force(mod); force(chat); force(settings); force(state); force(session); force(cwd)
-  force(is_running)
-
-  # /model -- open model picker modal (no args) or switch directly (with args)
-  mod$slash_command("model", "Switch model", function(content) {
-    args <- if (missing(content)) "" else trimws(content@user_text)
-    cur  <- tryCatch(chat$get_model(), error = function(e) settings$model %||% "?")
-    if (!nzchar(args)) {
-      tiers <- settings$tier_models %||% list()
-      choices <- if (length(tiers)) {
-        stats::setNames(unlist(tiers),
-          vapply(names(tiers), function(nm)
-            sprintf("%s  (%s)", nm, tiers[[nm]]), character(1)))
-      } else stats::setNames(cur, cur)
-      shiny::showModal(shiny::modalDialog(
-        title = "Switch model",
-        shiny::radioButtons("ca_model_pick", NULL,
-          choices  = choices,
-          selected = if (cur %in% unlist(tiers)) cur else unlist(tiers)[1L] %||% cur),
-        footer = shiny::tagList(
-          shiny::modalButton("Cancel"),
-          shiny::actionButton("ca_model_pick_confirm", "Switch", class = "btn-primary")
-        ),
-        easyClose = TRUE
-      ))
-      mod$append(sprintf("**/model** -- pick a model in the popup to switch."),
-                 role = "assistant")
-    } else {
-      result <- .shiny_switch_model(
-        chat, settings, args, cwd,
-        running = isTRUE(tryCatch(is_running(), error = function(e) FALSE)))
-      if (isTRUE(result$ok)) {
-        settings$model <- result$model
-        settings$worker_backend <- result$worker_backend
-        state$settings_changed <- state$settings_changed + 1L
-        mod$append(paste0("OK Switched to `", result$model, "`"), role = "assistant")
-      } else {
-        if (isTRUE(result$fatal)) {
-          state$busy <- TRUE
-          session$sendCustomMessage("ca_input_busy", list(busy = TRUE))
-        }
-        mod$append(paste0("ERR ", result$message), role = "assistant")
-      }
-    }
-  })
-
-  # /compact [instructions] -- compact context, optional focus instructions
-  mod$slash_command("compact", "Compact the context", function(content) {
-    instr <- tryCatch(trimws(content@user_text %||% ""), error = function(e) "")
-    tryCatch({
-      full_compact(chat, model = .resolve_compact_model(chat, settings),
-                   instructions = if (nzchar(instr)) instr else NULL)
-      .session_sync_context(chat, cwd, shiny::isolate(state$session_id), "compact")
-      mod$append("OK Context compacted.", role = "assistant")
-    }, error = function(e)
-      mod$append(paste0("ERR Compact failed: ", conditionMessage(e)), role = "assistant"))
-  })
-
-  # /clear -- clear UI + client history
-  mod$slash_command("clear", "Clear chat history", function() {
-    tryCatch(chat$set_turns(list()), error = function(e) NULL)
-    .session_sync_context(chat, cwd, shiny::isolate(state$session_id), "clear")
-    mod$clear(
-      messages       = list(list(role = "assistant", content = "OK History cleared.")),
-      client_history = "keep"   # already cleared above
-    )
-  })
-
-  # /rewind [N] -- rewind N exchanges
-  mod$slash_command("rewind", "Rewind N exchanges", function(content) {
-    args   <- trimws(content@user_text)
-    n_back <- suppressWarnings(as.integer(args))
-    if (is.na(n_back) || n_back < 1L) n_back <- 1L
-    cur    <- length(tryCatch(chat$get_turns(), error = function(e) list()))
-    keep   <- max(0L, cur - 2L * n_back)
-    kept   <- tryCatch(truncate_chat_turns(chat, keep), error = function(e) cur)
-    .session_sync_context(chat, cwd, shiny::isolate(state$session_id), "rewind")
-    mod$append(sprintf("<<< Rewound %d exchange(s); %d turns kept.", n_back, kept),
-               role = "assistant")
-  })
-
-  # Skills -- register each installed skill as a slash command
-  tryCatch({
-    metas <- list_skills_meta(cwd, settings$skills)
-    for (nm in names(metas)) {
-      local({
-        skill_name <- nm
-        skill_desc <- metas[[nm]]$description %||% ""
-        has_args   <- nzchar(metas[[nm]]$argument_hint %||% "")
-        if (has_args) {
-          mod$slash_command(skill_name, skill_desc, function(content) {
-            args   <- trimws(content@user_text)
-            prompt <- tryCatch(load_skill_prompt(skill_name, args, cwd, settings$skills),
-                               error = function(e) paste0("/", skill_name, " ", args))
-            # Inject skill prompt directly into the chat (as a user turn)
-            tryCatch(chat$chat(prompt), error = function(e) NULL)
-          })
-        } else {
-          mod$slash_command(skill_name, skill_desc, function() {
-            prompt <- tryCatch(load_skill_prompt(skill_name, "", cwd, settings$skills),
-                               error = function(e) paste0("/", skill_name))
-            tryCatch(chat$chat(prompt), error = function(e) NULL)
-          })
-        }
-      })
-    }
-  }, error = function(e) NULL)
+  # Under history the exchange always gets an answer, even an empty one.
+  if (!is.null(feedback) && nzchar(feedback)) show(feedback)
+  else if (!is.null(ownership)) show("")
 
   invisible(NULL)
 }

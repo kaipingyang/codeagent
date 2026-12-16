@@ -1,10 +1,41 @@
 # codeagent (development version)
 
+* shinychat 0.5.1.9000 (exchange-tree history). Its `chat_ui()` /
+  `page_chat()` now lock the send box until a history owner announces itself,
+  and `chat_enable_history()` is defunct. Every codeagent chat UI passes
+  `history =` explicitly: the classic and page_chat layouts and
+  `codeagent_chat_ui()` without history never wait. With history
+  (`ui_layout = "dsh"`, `codeagent_server(history =
+  shinychat::history_options(...))`) codeagent's own turn loop drives
+  shinychat's history owner as `chat_server()` does, so Edit and Retry make
+  branches, Stop is followed by Retry or a new message, and a reload restores
+  the conversation. Everything a turn shows (tool cards, the gated reply,
+  notes, block and request-failed messages, host suggestions) goes through one
+  bound stream; the owner records the real model context (no presentation
+  copy). The browser still gets only the gated display, but the history
+  store now holds the model's context like codeagent's session log (raw
+  replies, thinking, injected `<system-reminder>` context, the system
+  prompt) and every message as typed, including one the input gate blocked
+  -- before, a host store held only the gated presentation. codeagent's
+  session id and canvas are saved with each exchange; on open, Edit, Retry
+  and branch switch codeagent's current system prompt replaces the recorded
+  one, and opening another conversation resets the per-conversation state.
+  Records from earlier codeagent history continue from the session log when
+  opened. With a Data Shield, `title = "auto"` and title functions are off.
+  Tool results are recorded as plain JSON (shinychat's history cannot write
+  a classed display or a tag). Typeahead slash commands are exchanges too.
+  The internals used are pinned by `tests/testthat/test-shinychat-contract.R`;
+  `tests/e2e/verify-shinychat-history.R` checks all three layouts in Chromium.
+
+* `codeagent_history_options()` now keeps conversations in a
+  `shinychat::FileConversationStore` under the project directory and titles
+  them by their first message; the session-log store (which could only hold
+  linear records) is removed. Its earlier sessions stay in the session log.
+
 * Upstream packages updated to their current GitHub HEADs: ellmer, btw 1.5.1,
   shiny 1.16.0, mcptools (MCP 2.0 support, stdio responses matched to their
   requests) and httr2 (including a faster `unobfuscate()` for large request
-  bodies, r-lib/httr2#926). shinychat stays at its pinned commit until its
-  breaking history changes are adopted.
+  bodies, r-lib/httr2#926).
 
 * `staged_r_tool(run_sim, run_real)` (tool `StagedR`): a restricted counterpart of RunR for data
   the model must not see. Code is checked against an allow list
