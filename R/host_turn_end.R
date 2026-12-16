@@ -37,12 +37,18 @@
                            title = unname(s[[i]]), labels[[i]])))
 }
 
-# Call the host and show what it returns; a failing host shows nothing.
-.host_turn_end <- function(fn, chat, round_start, prompt, text, session) {
+# Call the host; the suggestions it returns as UI, or NULL (a failing host
+# shows nothing).
+.host_turn_end_ui <- function(fn, chat, round_start, prompt, text) {
   info <- .host_turn_info(chat, round_start, prompt, text)
   s <- tryCatch(fn(info), error = function(e) {
     message("[codeagent] on_turn_end failed: ", conditionMessage(e)); NULL })
-  ui <- .suggestions_ui(s)
+  .suggestions_ui(s)
+}
+
+# Call the host and show what it returns as its own message.
+.host_turn_end <- function(fn, chat, round_start, prompt, text, session) {
+  ui <- .host_turn_end_ui(fn, chat, round_start, prompt, text)
   if (!is.null(ui)) tryCatch(shinychat::chat_append("chat", ui, role = "assistant", session = session),
                              error = function(e) NULL)
   invisible(ui)

@@ -47,12 +47,15 @@ generative UI canvas; place \code{\link[=codeagent_canvas_ui]{codeagent_canvas_u
 
 \item{history}{Conversation history: \code{NULL} (default, none);
 \code{\link[shinychat:history_options]{shinychat::history_options()}} for shinychat's history (list, switch, new,
-rename, delete in the chat's history selector -- set
+rename, delete, Edit and Retry branches, restore on reload -- set
 \code{codeagent_chat_ui(history = TRUE)}); or \code{"codeagent"} for codeagent's own
-list (\code{\link[=codeagent_sessions_ui]{codeagent_sessions_ui()}}). With shinychat's history the record
-holds what the user saw (Data Shield output gate applied, no injected
-context) and is not shortened by compaction; the model continues from
-codeagent's session log (\code{\link[=save_session]{save_session()}}).}
+list (\code{\link[=codeagent_sessions_ui]{codeagent_sessions_ui()}}). With shinychat's history each exchange
+records what the user saw (Data Shield output gate applied, no injected
+context) and the model context it ended with (compaction included), so
+opening, editing or retrying continues from the right context; the
+session id of codeagent's session log (\code{\link[=save_session]{save_session()}}) and the canvas
+are saved with it. With a Data Shield, a \code{title = "auto"} option becomes
+\code{NULL} (the title would be unreviewed model output).}
 
 \item{greeting}{With \code{history}: the greeting shown again on a new
 conversation (the one given to \code{\link[=codeagent_chat_ui]{codeagent_chat_ui()}}).}

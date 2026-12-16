@@ -25,8 +25,11 @@
 #' @param greeting Optional greeting (markdown or HTML string, or a
 #'   [shinychat::chat_greeting()]). A string is shown as a persistent greeting.
 #' @param footer Optional extra UI placed under the interaction bar.
-#' @param history If `TRUE`, show shinychat's conversation history selector;
-#'   pair it with `codeagent_server(history = shinychat::history_options(...))`.
+#' @param history If `TRUE`, the chat is driven by shinychat's conversation
+#'   history (history selector, Edit and Retry, restore on reload); pair it
+#'   with `codeagent_server(history = shinychat::history_options(...))`, which
+#'   unlocks the send box. `FALSE` (default) for no history or
+#'   `history = "codeagent"`.
 #' @return A Shiny tag.
 #' @seealso [codeagent_server()], [codeagent_canvas_ui()]
 #' @export
@@ -36,6 +39,9 @@ codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FAL
     fill          = TRUE,
     drawer        = FALSE,
     show_history  = isTRUE(history),
+    # TRUE: the send box waits until the history owner (codeagent_server(
+    # history = )) announces itself; FALSE: no owner, never locked.
+    history       = isTRUE(history),
     enable_cancel = TRUE,
     tool_grouping = "tool",
     width         = "100%",
@@ -203,12 +209,15 @@ codeagent_mode_ui <- function(modes = c("Ask before changes" = "default",
 #'   `tools=` selection on the client, include `"genui"` in it.
 #' @param history Conversation history: `NULL` (default, none);
 #'   [shinychat::history_options()] for shinychat's history (list, switch, new,
-#'   rename, delete in the chat's history selector -- set
+#'   rename, delete, Edit and Retry branches, restore on reload -- set
 #'   `codeagent_chat_ui(history = TRUE)`); or `"codeagent"` for codeagent's own
-#'   list ([codeagent_sessions_ui()]). With shinychat's history the record
-#'   holds what the user saw (Data Shield output gate applied, no injected
-#'   context) and is not shortened by compaction; the model continues from
-#'   codeagent's session log ([save_session()]).
+#'   list ([codeagent_sessions_ui()]). With shinychat's history each exchange
+#'   records what the user saw (Data Shield output gate applied, no injected
+#'   context) and the model context it ended with (compaction included), so
+#'   opening, editing or retrying continues from the right context; the
+#'   session id of codeagent's session log ([save_session()]) and the canvas
+#'   are saved with it. With a Data Shield, a `title = "auto"` option becomes
+#'   `NULL` (the title would be unreviewed model output).
 #' @param greeting With `history`: the greeting shown again on a new
 #'   conversation (the one given to [codeagent_chat_ui()]).
 #' @param modes `NULL` (the client's permission mode, fixed) or the named
@@ -350,7 +359,8 @@ codeagent_server <- function(input, output, session, client, tools = list(),
   # shinychat slash-command typeahead for skills and local commands ("/").
   server_slash(input, session, cwd = core$settings$cwd %||% getwd(),
                stream_task = core$stream_task, chat = client$chat,
-               settings = core$settings, state = core$state)
+               settings = core$settings, state = core$state,
+               start_turn = core$start_turn)
   if (identical(history, "codeagent"))
     server_sessions(input, output, session, chat = client$chat,
                     cwd = core$settings$cwd %||% getwd(), state = core$state,
@@ -530,10 +540,10 @@ codeagent_server <- function(input, output, session, client, tools = list(),
   if (inherits(client$data_shield, "DataShield"))
     client$data_shield$set_egress_ask(interaction$egress_ask_fn)
 
-  stream_task <- server_chat(input, output, session,
-                             chat = chat, settings = settings, state = state,
-                             cwd = cwd, chat_server_mod = NULL,
-                             drawer_id = drawer_id)
+  turns <- server_chat(input, output, session,
+                       chat = chat, settings = settings, state = state,
+                       cwd = cwd, drawer_id = drawer_id)
+  stream_task <- turns$stream_task
   .genui_server(input, session, settings, stream_task)
 
   ready <- function() {
@@ -559,7 +569,8 @@ codeagent_server <- function(input, output, session, client, tools = list(),
     isTRUE(genui_on)
   }
 
-  list(state = state, stream_task = stream_task, settings = settings, ready = ready)
+  list(state = state, stream_task = stream_task, settings = settings, ready = ready,
+       start_turn = turns$start_turn, busy = turns$busy)
 }
 
 # Does a `tools=` selection keep the canvas tools? NULL / "everything" does.

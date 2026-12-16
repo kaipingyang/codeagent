@@ -61,15 +61,17 @@ test_that("voice input sits in the composer row in the dsh layout", {
   expect_false(grepl("ca_voice_btn", as.character(.skill_picker_footer(list(), voice = FALSE)), fixed = TRUE))
 })
 
-test_that("codeagent_history_options() reads the session log, per user, no eviction", {
+test_that("codeagent_history_options() keeps conversations with the project, per user, no eviction", {
   home <- withr::local_tempdir()
   withr::local_envvar(CODEAGENT_HOME = home)
   cwd <- withr::local_tempdir()
   opts <- codeagent_history_options(cwd)
   expect_s3_class(opts, "chat_history_config")
-  expect_true(inherits(opts$store, ".SessionLogStore"))
-  expect_identical(opts$store$cwd, cwd)
-  expect_false(dir.exists(file.path(.get_project_session_dir(cwd), "shinychat")))
+  expect_true(inherits(opts$store, "FileConversationStore"))
+  expect_identical(opts$store$.__enclos_env__$private$dir,
+                   file.path(.get_project_session_dir(cwd), "history"))
+  expect_null(opts$title)                       # no extra model call for titles
+  expect_identical(codeagent_history_options(cwd, title = "auto")$title, "auto")
   # shinychat deletes from the store above max_store_mb: off unless asked for
   expect_null(opts$max_store_mb)
   expect_identical(codeagent_history_options(cwd, max_store_mb = 50)$max_store_mb, 50)
@@ -79,6 +81,12 @@ test_that("codeagent_history_options() reads the session log, per user, no evict
   expect_identical(scope(list(user = "alice")), "alice")
   expect_identical(scope(list(user = NULL)), unname(Sys.info()[["user"]]))
   expect_identical(codeagent_history_options(cwd, user = "team")$scope(list(user = "x")), "team")
+})
+
+test_that("only the dsh layout's chat waits for a history owner", {
+  expect_true(.codeagent_chat_args(list(), history = TRUE)$history)
+  expect_false(.codeagent_chat_args(list())$history)
+  expect_false(grepl("data-shinychat-history", as.character(chat_codeagent_ui(list())), fixed = TRUE))
 })
 
 test_that("the dsh layout's drawer holds the workspace tabs, not the fixed navset", {

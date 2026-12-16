@@ -1,0 +1,108 @@
+# Contract with the installed shinychat history internals.
+#
+# codeagent keeps its own chat loop and attaches shinychat's exchange-tree
+# history the way chat_server() does (R/history_shinychat.R), through
+# internals that are not exported. These tests pin every one of them --
+# existence, formals, the response hooks, the owner's methods and the
+# behaviour codeagent relies on -- so a shinychat update that changes them
+# fails here, before a user's history is affected. Run first when bumping the
+# shinychat SHA.
+
+skip_if_old_shinychat <- function() {
+  skip_if_not(utils::packageVersion("shinychat") >= "0.5.1.9000",
+              "shinychat < 0.5.1.9000 has no exchange-tree history")
+}
+
+sc <- function(name) utils::getFromNamespace(name, "shinychat")
+
+test_that("the internals codeagent calls exist with the formals it uses", {
+  skip_if_old_shinychat()
+  expect_identical(names(formals(sc("enable_history"))),
+                   c("id", "client", "options", "session", "settled_hook",
+                     "response_hooks"))
+  expect_identical(names(formals(sc("resolve_history_owner"))), c("session", "id"))
+  expect_identical(names(formals(sc("chat_append_stream"))),
+                   c("id", "stream", "role", "icon", "session", "ownership"))
+  expect_true(is.function(sc("as_generator")))
+  expect_true(inherits(sc("as_generator")("x"), "coro_generator_instance"))
+})
+
+test_that("history_options() keeps the fields codeagent reads and sets", {
+  skip_if_old_shinychat()
+  opts <- shinychat::history_options(title = NULL)
+  expect_s3_class(opts, "chat_history_config")
+  expect_true(all(c("restore_mode", "store", "scope", "title", "max_store_mb")
+                  %in% names(opts)))
+  expect_true("dir" %in% names(formals(shinychat::FileConversationStore$public_methods$initialize)))
+  expect_error(shinychat::chat_enable_history(), class = "defunctError")
+})
+
+test_that("chat_server() still drives history through the same response hooks", {
+  skip_if_old_shinychat()
+  src <- paste(deparse(shinychat::chat_server), collapse = "\n")
+  expect_match(src, "response_hooks <- list(", fixed = TRUE)
+  for (hook in c("start = start_response", "busy = function()", "commit = function(content)"))
+    expect_match(src, hook, fixed = TRUE)
+  expect_match(src, "owner$bind_stream(client)", fixed = TRUE)
+  expect_match(src, "owner$cancel_stream()", fixed = TRUE)
+  expect_match(src, "ownership = ownership", fixed = TRUE)
+  owner_src <- paste(deparse(sc("HistoryOwnerV2")$public_methods$initialize), collapse = "\n")
+  for (hook in c("response_hooks$start", "response_hooks$busy", "response_hooks$commit"))
+    expect_match(owner_src, hook, fixed = TRUE)
+})
+
+test_that("the history owner has the methods codeagent calls", {
+  skip_if_old_shinychat()
+  owner <- sc("HistoryOwnerV2")
+  methods <- names(owner$public_methods)
+  expect_true(all(c("bind_stream", "cancel_stream", "add_save_callback",
+                    "add_restore_callback", "admit_wire_input", "replace_client")
+                  %in% methods))
+  expect_identical(names(formals(owner$public_methods$bind_stream)), c("client", "source"))
+  expect_identical(names(formals(owner$public_methods$admit_wire_input)),
+                   c("payload", "decode", "source"))
+  expect_identical(names(formals(owner$public_methods$add_save_callback)), "fn")
+  expect_identical(names(formals(owner$public_methods$add_restore_callback)), "fn")
+  expect_identical(names(formals(owner$public_methods$replace_client)), c("client", "sync"))
+})
+
+test_that("a stopped exchange is captured only when the last user turn is the typed text", {
+  # Why codeagent removes its <system-reminder> from a stopped turn
+  # (.history_unremind_stopped_turn()): shinychat compares the sent text with
+  # the accepted input.
+  skip_if_old_shinychat()
+  src <- paste(deparse(sc("HistoryOwnerV2")$private_methods$stopped_tail_matches),
+               collapse = "\n")
+  expect_match(src, "identical(sent, accepted)", fixed = TRUE)
+})
+
+# Not pinned here (it lives in a coro state machine): chat_append_stream()
+# stops pulling a revoked stream at its next item, which is why codeagent's turn
+# generator reads the model stream to its end after Stop without yielding.
+# tests/e2e/verify-shinychat-history.R checks Stop -> next message -> Retry.
+
+test_that("history records hold only JSON: codeagent's tool results survive", {
+  # shinychat writes the Chat's turns as JSON. A classed display object (its
+  # own tool_result_display()) or a tag in `extra` would fail every save;
+  # codeagent's result normalizer records plain lists and HTML strings.
+  skip_if_old_shinychat()
+  roundtrip <- sc("hist_v2_json_roundtrip")
+  raw <- ellmer::ContentToolResult("x", extra = list(
+    display = shinychat::tool_result_display(title = "t", html = htmltools::tags$b("x"))))
+  expect_error(roundtrip(ellmer::contents_record(raw)))
+  safe <- .record_safe_extra(raw)
+  expect_no_error(roundtrip(ellmer::contents_record(safe)))
+  expect_false(inherits(safe@extra$display, "shinychat_tool_result_display"))
+  expect_identical(as.character(safe@extra$display$html), "<b>x</b>")
+})
+
+test_that("save callbacks must return the values list (codeagent's does)", {
+  skip_if_old_shinychat()
+  expect_warning(out <- sc("call_on_save")(function(values) NULL, list(a = 1)),
+                 "returned NULL")
+  expect_identical(out, list(a = 1))
+  values <- sc("hist_v2_canonical_values")(list(codeagent_history = 2L,
+    codeagent_session_id = "00000000-0000-4000-8000-000000000000",
+    codeagent_genui = list(schema = "s", trace = list(list(id = "a")))))
+  expect_identical(values$codeagent_history, 2L)
+})

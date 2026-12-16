@@ -241,8 +241,11 @@ left_sidebar_ui_default <- left_sidebar_ui
   )
 }
 
-.codeagent_chat_args <- function(skill_meta, submit_key = "enter") {
+# `history`: TRUE only where a shinychat history owner drives the chat
+# (ui_layout = "dsh"); otherwise the send box must never wait for one.
+.codeagent_chat_args <- function(skill_meta, submit_key = "enter", history = FALSE) {
   list(
+    history = isTRUE(history),
     enable_cancel = TRUE,
     submit_key = submit_key,
     tool_grouping = "tool",

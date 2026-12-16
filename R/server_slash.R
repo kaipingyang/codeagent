@@ -123,7 +123,8 @@ NULL
 #' @keywords internal
 server_slash <- function(input, session, cwd = getwd(), id = "chat",
                          stream_task = NULL,
-                         chat = NULL, settings = NULL, state = NULL) {
+                         chat = NULL, settings = NULL, state = NULL,
+                         start_turn = NULL) {
   # Register commands once the client has connected (after the first flush).
   tryCatch(
     session$onFlushed(function() .send_slash_commands(session, cwd, id, settings$skills),
@@ -160,11 +161,26 @@ server_slash <- function(input, session, cwd = getwd(), id = "chat",
 
     # Skill command: run through the shared stream_task, which injects the
     # skill prompt (.preprocess_input -> load_skill_prompt) before streaming.
-    if (!is.null(stream_task)) {
+    val <- paste0("/", parsed$name,
+                  if (nzchar(parsed$args)) paste0(" ", parsed$args) else "")
+    # Under shinychat history the echoed command is an input like a typed
+    # message: the owner admits it (answering the browser, which holds it)
+    # and the turn answers that exchange, as chat_server() does.
+    owner <- .history_owner(session, id)
+    if (!is.null(owner)) {
+      data <- input[[paste0(id, "_slash_command")]]
+      admitted <- tryCatch(owner$admit_wire_input(data, function(attachments) val,
+                                                  source = "slash"),
+                           error = function(e) NULL)
+      if (!is.null(admitted) && is.function(start_turn))
+        tryCatch(start_turn(admitted, source = "slash"), error = function(e) NULL)
+      return()
+    }
+    if (is.function(start_turn)) {
+      tryCatch(start_turn(val), error = function(e) NULL)
+    } else if (!is.null(stream_task)) {
       if (isTRUE(tryCatch(stream_task$status() == "running", error = function(e) FALSE)))
         return()
-      val <- paste0("/", parsed$name,
-                    if (nzchar(parsed$args)) paste0(" ", parsed$args) else "")
       tryCatch(stream_task$invoke(val), error = function(e) NULL)
     }
   })

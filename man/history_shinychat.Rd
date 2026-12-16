@@ -2,19 +2,34 @@
 % Please edit documentation in R/history_shinychat.R
 \name{history_shinychat}
 \alias{history_shinychat}
-\title{shinychat conversation history for host apps}
+\title{shinychat conversation history for codeagent's own chat loop}
 \description{
-\code{codeagent_server(history = shinychat::history_options(...))}:
-shinychat's history drawer (list, switch, new, rename, delete) on top of
-codeagent's engine.
+\code{codeagent_server(history = shinychat::history_options(...))}
+and \code{codeagent_app(ui_layout = "dsh")}: shinychat's exchange-tree history
+(list, switch, new, rename, delete, Edit and Retry branches, restore on
+reload) on top of codeagent's engine.
 
-shinychat records a conversation from the turns of the Chat it is given,
-after each \code{chat_append()} stream. codeagent therefore gives it a separate
-\emph{presentation} Chat that holds what the user saw -- user messages without
-the injected \verb{<system-reminder>}, tool calls with gated arguments, model
-text after the Data Shield output gate -- and only ever grows: compaction
-changes the model's context, never this record. The model's own context is
-restored from codeagent's session log (\code{\link[=save_session]{save_session()}}) through the
-session id stored with each record.
+Since shinychat 0.5.1.9000, history is wired only by \code{chat_server()}, which
+runs its own chat loop. codeagent keeps its loop (permission gate, hooks,
+Data Shield, compaction, citations) and attaches the history owner the way
+\code{chat_server()} does, through shinychat internals that
+\code{tests/testthat/test-shinychat-contract.R} pins:
+\itemize{
+\item \code{enable_history()} with \code{response_hooks} -- \code{start} runs a codeagent turn
+for an Edit or Retry, \code{busy} reports the turn task;
+\item \code{resolve_history_owner()} and the owner's \code{bind_stream()}: every admitted
+input is bound to one display stream before anything else happens;
+\item \code{chat_append_stream(ownership =)}: everything the turn shows (tool cards,
+gated reply, notes, block and error messages) goes through that one
+stream, so every exchange concludes.
+}
+
+The owner holds the real Chat: what it records as the model context is the
+context the model had (system-reminder and compaction included); what it
+records as the display is exactly what the stream showed (gated text). On
+Edit, Retry, branch switch and restore the owner sets the Chat's turns
+itself; codeagent's save/restore callbacks carry its own per-conversation
+state: the session id of the lossless session log (\code{\link[=save_session]{save_session()}}) and
+the generative UI canvas.
 }
 \keyword{internal}

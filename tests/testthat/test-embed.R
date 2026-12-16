@@ -219,126 +219,130 @@ test_that("a host tool's own card survives save and restore (replay keeps extra$
 })
 
 # shinychat history backend ----------------------------------------------------
+# codeagent's own turn loop drives shinychat's history owner
+# (R/history_shinychat.R); the internals are pinned in test-shinychat-contract.R.
 
-.hist_round <- function(chat, raw_reply, gated_reply, session) {
-  # one finished round as the stream leaves it: user (with injected context),
-  # a tool call, the model's raw reply; then the gated text closes the stream
-  round_start <- length(chat$get_turns())
-  req <- ellmer::ContentToolRequest(id = paste0("c", round_start), name = "HostT", arguments = list(k = "v"))
-  res <- ellmer::ContentToolResult(value = "{}", request = req,
-                                   extra = list(display = list(title = "Card", html = htmltools::div("card"))))
-  chat$set_turns(c(chat$get_turns(), list(
-    ellmer::Turn("user", "Generate t_dm\n<system-reminder>internal context</system-reminder>"),
-    ellmer::Turn("assistant", list(req)), ellmer::Turn("user", list(res)),
-    ellmer::Turn("assistant", raw_reply))))
-  .append_presentation(list(), chat, round_start, gated_reply)
-  p <- shinychat::chat_append("chat", gated_reply, session = session)
-  for (i in 1:30) later::run_now(0.02)
-  invisible(p)
+.hist_opts <- function(store_dir, ...) {
+  shinychat::history_options(restore_mode = "none", title = NULL, scope = "u1",
+                             store = shinychat::FileConversationStore$new(dir = store_dir), ...)
 }
 
-test_that("codeagent_server validates history", {
+# Admit an input as the browser's composer does, then deliver it to the app.
+.hist_send <- function(session, owner, text) {
+  val <- owner$admit_wire_input(list(text = text, client_message_id = paste0("m", sample.int(1e6, 1))),
+                                function(attachments) list(text))
+  session$setInputs(chat_user_input = val)
+  .hist_pump(session)
+  invisible(val)
+}
+.hist_pump <- function(session, n = 80) {
+  for (i in seq_len(n)) { later::run_now(0.02); session$flushReact() }
+}
+.hist_leaf <- function(owner) owner$record@nodes[[owner$record@active_leaf]]
+
+test_that("codeagent_server validates history; the chat UI locks only for a history owner", {
   client <- .embed_client()
   expect_error(shiny::testServer(function(input, output, session)
     codeagent_server(input, output, session, client, history = "yes"), {}), "history")
   expect_match(as.character(codeagent_chat_ui()), "show-history=\"false\"", fixed = TRUE)
-  expect_false(grepl("show-history", as.character(codeagent_chat_ui(history = TRUE)), fixed = TRUE))
+  expect_false(grepl("data-shinychat-history", as.character(codeagent_chat_ui()), fixed = TRUE))
+  html <- as.character(codeagent_chat_ui(history = TRUE))
+  expect_false(grepl("show-history", html, fixed = TRUE))
+  expect_true(grepl("data-shinychat-history", html, fixed = TRUE))
 })
 
-test_that("shinychat history records what the user saw and restores the model context from the session log", {
+test_that("shinychat history: a blocked turn concludes its exchange and saves codeagent's values", {
   home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
   store_dir <- withr::local_tempdir()
   client <- .embed_client(permission_mode = "plan")
-  chat <- client$chat
-  cwd <- client$settings$cwd
-  opts <- shinychat::history_options(restore_mode = "none", title = NULL, scope = "u1",
-                                     store = shinychat::FileConversationStore$new(dir = store_dir))
   shiny::testServer(function(input, output, session) {
-    session$userData$srv <- codeagent_server(input, output, session, client, history = opts,
-                                             greeting = "Hi")
+    session$userData$srv <- codeagent_server(
+      input, output, session, client, history = .hist_opts(store_dir),
+      on_user_prompt = function(text) list(action = "block", message = "Stopped by the host."))
   }, {
     srv <- session$userData$srv
     session$flushReact()
-    expect_false(is.null(attr(chat, "codeagent_presentation_chat")))
-    sid_a <- shiny::isolate(srv$state$session_id)
-    .hist_round(chat, "Raw reply naming XYZ-001-0007", "Gated reply [redacted]", session)
-    save_session(chat, cwd, sid_a)                                  # the end-of-round save
-    session$flushReact()
-
-    store <- shinychat::FileConversationStore$new(dir = store_dir)
+    owner <- .history_owner(session)
+    expect_true(inherits(owner, "HistoryOwnerV2"))
+    expect_identical(owner$get_client(), client$chat)     # the real Chat, no copy
+    sid <- shiny::isolate(srv$state$session_id)
+    .hist_send(session, owner, "hello")
+    leaf <- .hist_leaf(owner)
+    expect_identical(leaf@status, "ok")                    # concluded, not pending
     files <- list.files(store_dir, recursive = TRUE, full.names = TRUE)
     txt <- paste(unlist(lapply(files, readLines, warn = FALSE)), collapse = "\n")
-    expect_true(grepl("Gated reply [redacted]", txt, fixed = TRUE))
-    expect_false(grepl("XYZ-001-0007", txt, fixed = TRUE))          # output gate before the record
-    expect_false(grepl("internal context", txt, fixed = TRUE))      # no injected context
-    expect_true(grepl("Card", txt, fixed = TRUE))                   # the host's card
-    expect_true(grepl(sid_a, txt, fixed = TRUE))                    # codeagent session id saved
-
-    # a new conversation empties the model context and starts a new session
-    session$setInputs(chat_history_new = 1)
-    expect_length(chat$get_turns(), 0L)
-    expect_false(identical(shiny::isolate(srv$state$session_id), sid_a))
-
-    # opening the first one again: model context from the session log (raw,
-    # as the model had it), session id back
-    conv <- unique(basename(dirname(list.files(store_dir, pattern = "^record\\.json$", recursive = TRUE))))
-    expect_length(conv, 1L)
-    session$setInputs(chat_history_select = list(id = conv[[1]]))
-    expect_identical(shiny::isolate(srv$state$session_id), sid_a)
-    expect_true(any(grepl("XYZ-001-0007", vapply(chat$get_turns(), function(t) t@text, ""), fixed = TRUE)))
+    expect_true(grepl("Stopped by the host.", txt, fixed = TRUE))   # the shown message
+    expect_true(grepl(sid, txt, fixed = TRUE))                       # codeagent session id
+    expect_true(grepl("codeagent_history", txt, fixed = TRUE))
+    # a second message is admitted (the exchange left a valid checkpoint)
+    .hist_send(session, owner, "again")
+    expect_identical(.hist_leaf(owner)@status, "ok")
+    expect_length(Filter(function(n) !is.null(n@input), owner$record@nodes), 2L)
   })
 })
 
-test_that("codeagent_history_options(): earlier sessions listed, new ones written to the log only", {
+test_that("shinychat history: a failed request is recorded as failed, without the raw error", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  store_dir <- withr::local_tempdir()
+  client <- .embed_client(permission_mode = "plan")     # its endpoint is unreachable
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client,
+                                             history = .hist_opts(store_dir))
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    suppressWarnings(.hist_send(session, owner, "hello"))
+    for (i in 1:100) { later::run_now(0.05); session$flushReact()
+      if (!identical(.hist_leaf(owner)@status, "pending")) break }
+    expect_identical(.hist_leaf(owner)@status, "error")   # Retry is offered
+    expect_false(.stream_is_running(session$userData$srv$stream_task))
+  })
+})
+
+test_that("history restore follows the node's values: session id, legacy records from the log", {
   home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
   client <- .embed_client(permission_mode = "plan")
-  chat <- client$chat
-  cwd <- client$settings$cwd
+  chat <- client$chat; cwd <- client$settings$cwd
+  state <- shiny::reactiveValues(session_id = "x")
   old <- ellmer::chat_anthropic(model = "claude-sonnet-4-6")
-  old$set_turns(list(ellmer::Turn("user", "an earlier question"), ellmer::Turn("assistant", "old answer")))
-  sid_old <- save_session(old, cwd)
-  opts <- codeagent_history_options(cwd, user = "u1", restore_mode = "none", title = NULL)
-  shiny::testServer(function(input, output, session) {
-    session$userData$srv <- codeagent_server(input, output, session, client, history = opts)
-  }, {
-    srv <- session$userData$srv
-    session$flushReact()
-    expect_identical(attr(chat, "codeagent_history_owner"), "u1")
-    part <- shinychat:::conversation_partition("chat", "u1")
-    # the earlier session belongs to the local account, not to "u1"
-    expect_length(opts$store$list(part), 0L)
-    expect_identical(opts$store$list(shinychat:::conversation_partition("chat", .history_local_user()))[[1]]$id,
-                     sid_old)
-
-    sid_a <- shiny::isolate(srv$state$session_id)
-    .hist_round(chat, "Raw reply", "Shown reply", session)
-    metas <- opts$store$list(part)                 # listed before the log exists
-    expect_length(metas, 1L)
-    rid <- metas[[1]]$id
-    expect_match(rid, "^c_")
-    save_session(chat, cwd, sid_a)
-    expect_identical(get_session_info(sid_a, cwd)$user, "u1")
-    expect_identical(opts$store$list(part)[[1]]$id, rid)
-    expect_identical(get_session_info(sid_a, cwd)$shinychat_id, rid)
-    expect_false(dir.exists(file.path(.get_project_session_dir(cwd), "shinychat")))
-
-    session$setInputs(chat_history_new = 1)
-    expect_length(chat$get_turns(), 0L)
-    session$setInputs(chat_history_select = list(id = rid))
-    expect_identical(shiny::isolate(srv$state$session_id), sid_a)
-    expect_true(any(grepl("Raw reply", vapply(chat$get_turns(), function(t) t@text, ""), fixed = TRUE)))
-  })
+  old$set_turns(list(ellmer::Turn("user", "q <system-reminder>r</system-reminder>"),
+                     ellmer::Turn("assistant", "raw answer")))
+  sid <- save_session(old, cwd)
+  # an earlier (presentation-copy) record: the model continues from the log
+  chat$set_turns(list(ellmer::Turn("user", "q"), ellmer::Turn("assistant", "shown answer")))
+  .history_restore_values(list(codeagent_session_id = sid), chat, client$settings, state, cwd)
+  expect_identical(shiny::isolate(state$session_id), sid)
+  expect_identical(chat$get_turns()[[2]]@text, "raw answer")
+  # a current record: the owner's turns stay; a bad id gets a fresh session
+  chat$set_turns(list(ellmer::Turn("user", "q"), ellmer::Turn("assistant", "owner answer")))
+  .history_restore_values(list(codeagent_history = 2L, codeagent_session_id = "../x"),
+                          chat, client$settings, state, cwd)
+  expect_identical(chat$get_turns()[[2]]@text, "owner answer")
+  expect_false(is.null(.validate_uuid(shiny::isolate(state$session_id))))
+  expect_false(identical(shiny::isolate(state$session_id), sid))
 })
 
-test_that("presentation turns: reminders stripped, gated text, tool cards kept", {
-  req <- ellmer::ContentToolRequest(id = "c1", name = "HostT", arguments = list(k = "v"))
-  turns <- list(ellmer::Turn("user", "go <system-reminder>secret</system-reminder>"),
-                ellmer::Turn("assistant", list(ellmer::ContentText("thinking aloud"), req)),
-                ellmer::Turn("assistant", "raw final"))
-  out <- .presentation_turns(turns, list(), NULL, shown_text = "shown final")
-  expect_identical(out[[1]]@text, "go")
-  expect_s3_class(out[[2]]@contents[[2]], "ellmer::ContentToolRequest")
-  expect_identical(out[[3]]@text, "shown final")
+test_that("a stopped turn loses its system-reminder so shinychat can continue from it", {
+  chat <- ellmer::chat_anthropic(model = "claude-sonnet-4-6")
+  chat$set_turns(list(ellmer::Turn("user", "go\n<system-reminder>ctx</system-reminder>"),
+                      ellmer::Turn("assistant", "partial")))
+  expect_true(.history_unremind_stopped_turn(chat))
+  expect_identical(chat$get_turns()[[1]]@text, "go")
+  expect_false(isTRUE(.history_unremind_stopped_turn(chat)))   # nothing left to remove
+})
+
+test_that("a Data Shield turns an automatic model title off", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  sh <- DataShield$new(strategies = list(shield_egress()))
+  client <- .embed_client(permission_mode = "plan", data_shield = sh)
+  opts <- shinychat::history_options(restore_mode = "none", scope = "u1", store = "memory")
+  expect_identical(opts$title, "auto")
+  shiny::testServer(function(input, output, session)
+    codeagent_server(input, output, session, client, history = opts), {
+    session$flushReact()
+    owner <- .history_owner(session)
+    expect_null(owner$.__enclos_env__$private$title_option)
+  })
 })
 
 # Always allow / mode switch / on_restore ---------------------------------------

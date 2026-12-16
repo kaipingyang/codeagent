@@ -534,7 +534,7 @@ codeagent_app <- function(
       # Workspace tabs (R/workspace.R): one tab per opened result or file.
       codeagent_workspace_ui("ca_ws")
     )
-    chat_args <- .codeagent_chat_args(skill_meta, chat_submit_key)
+    chat_args <- .codeagent_chat_args(skill_meta, chat_submit_key, history = TRUE)
     chat_args$toolbar_input <- .dsh_composer_toolbar_ui(
       permission_mode, model_choices, sel_model)
     chat_args$placeholder <- "Message or run a task, / commands"
@@ -642,8 +642,8 @@ codeagent_app <- function(
     }
 
     if (identical(ui_layout, "dsh")) {
-      # Conversation history is shinychat's (left column); the model context
-      # still comes from codeagent's session log, as in codeagent_server().
+      # Conversation history is shinychat's (left column), driven by
+      # codeagent's own turn loop as in codeagent_server(history = ).
       .enable_shinychat_history(input, session, chat_obj, core,
                                 codeagent_history_options(cwd))
       ws <- .dsh_workspace_server(input, output, session, state, chat_obj, cwd,
@@ -694,6 +694,8 @@ codeagent_app <- function(
     # initialization merely hid the race.
     session$onFlushed(function() {
       if (!isTRUE(settings$auto_continue %||% FALSE)) return()
+      # dsh: shinychat's history reopens the conversation itself.
+      if (identical(ui_layout, "dsh")) return()
       sid <- tryCatch(
         restore_session_into_chat(chat_obj, session_id = NULL, cwd = cwd),
         error = function(e) NULL)
@@ -740,7 +742,8 @@ codeagent_app <- function(
                  stream_task = stream_task,
                  chat        = chat_obj,
                  settings    = settings,
-                 state       = state)
+                 state       = state,
+                 start_turn  = core$start_turn)
 
     server_right(input, output, session,
                  cwd   = cwd,
