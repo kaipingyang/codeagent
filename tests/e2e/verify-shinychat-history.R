@@ -19,7 +19,11 @@
 # Per layout: the send box is not locked, a reply arrives, a second message
 # works, Stop ends a running reply and the next message still sends, and a
 # Data Shield block (a registered protected value typed into the composer)
-# ends the turn without the value coming back and the next message sends.
+# ends the turn without the value coming back and the next message sends; a
+# host tool that throws ends its turn (saved and restored with history, its
+# message kept off the page under a shield); a failed request (HTTP error at
+# the start, transport error mid-stream) is shown once, as codeagent's
+# message, never also as a notification.
 # With history (dsh) additionally: the reply is saved and restored on reload,
 # Edit makes a branch (sibling navigation), Stop is followed by Retry.
 
@@ -60,8 +64,16 @@ app_main <- function(port, layout, shield, libs, src, mock_url) {
                                              shield_prompt("block")))
       sh$register_data(data.frame(subject_id = sprintf("SUBJECT%03d", 1:50)), name = "d")
     }
+    # A host tool that always throws (the mock calls it for "boom"); its
+    # message names a protected value.
+    chat$register_tool(ellmer::tool(
+      function(n, `_intent` = NULL) stop("Boom exploded on SUBJECT004"),
+      name = "Boom", description = "Always fails.",
+      arguments = list(n = ellmer::type_integer("n"),
+                       `_intent` = ellmer::type_string("why", required = FALSE))))
     codeagent_client(chat, permission_mode = "bypass", data_shield = sh, cwd = getwd())
   }
+  register_tool_meta("Boom", "read")
   shiny::runApp(codeagent_app(client_factory = factory, ui_layout = layout), port = port,
                 launch.browser = FALSE)
 }
@@ -91,7 +103,7 @@ launch <- function(layout, shield) {
     if (Sys.time() > deadline) fail("Timed out waiting for the app (", layout, ")")
     Sys.sleep(0.2)
   }
-  list(proc = proc, port = port, log = log_file)
+  list(proc = proc, port = port, log = log_file, root = root)
 }
 
 # --- the browser --------------------------------------------------------------
@@ -237,6 +249,66 @@ check_shield <- function(b, layout) {
   send_and_wait(b, "hello after the block", paste(layout, "reply after block"))
 }
 
+# Every exchange of every saved conversation left a valid checkpoint.
+checkpoints_valid <- function(app) {
+  files <- list.files(file.path(app$root, "home"), pattern = "^record\\.json$",
+                      recursive = TRUE, full.names = TRUE, all.files = TRUE)
+  if (!length(files)) return(FALSE)
+  all(vapply(files, function(f) {
+    r <- jsonlite::fromJSON(f, simplifyVector = FALSE)
+    all(vapply(Filter(function(n) !is.null(n$input), r$nodes),
+               function(n) identical(n$checkpoint, "valid"), logical(1L)))
+  }, logical(1L)))
+}
+notifications <- function(b)
+  js(b, "document.querySelectorAll('#shiny-notification-panel .shiny-notification').length")
+
+# A tool that throws: the turn ends with the model's reply, the next message
+# sends, nothing of the error reaches the page under a Data Shield; with
+# history the conversation is saved and restored.
+check_tool_error <- function(b, layout, shield, app) {
+  send_and_wait(b, "please boom", paste(layout, "reply after a throwing tool"))
+  if (shield) assert(!isTRUE(js(b, "document.body.innerHTML.includes('SUBJECT004')")),
+                     layout, ": the tool error reached the page under a Data Shield")
+  send_and_wait(b, "after the boom", paste(layout, "next message after a throwing tool"))
+  if (identical(layout, "dsh")) {
+    # The last exchange settles (candidate -> valid) after a later flush.
+    deadline <- Sys.time() + 20
+    while (!checkpoints_valid(app) && Sys.time() < deadline) {
+      js(b, "Shiny.setInputValue('ca_e2e_ping', Math.random()); true")
+      Sys.sleep(0.5)
+    }
+    assert(checkpoints_valid(app), layout, ": an exchange without a valid checkpoint")
+    invisible(b$Page$reload())
+    wait_for(b, sprintf("%s?.textContent.includes('please boom') && %s.textContent.includes('after the boom')",
+                        MSGS, MSGS), paste(layout, "reload restores the tool-error turn"), 60)
+    if (shield) assert(!isTRUE(js(b, "document.body.innerHTML.includes('SUBJECT004')")),
+                       layout, ": the tool error came back on reload")
+    wait_for(b, composer_ready, paste(layout, "composer after reload"))
+  }
+}
+
+# A failed request (HTTP error at the start, transport error mid-stream) is
+# shown once: codeagent's message, no notification; raw details only without
+# a Data Shield; with history Retry is offered. The next message sends.
+check_request_failure <- function(b, layout, shield) {
+  for (what in c("fail the request", "fail midway")) {
+    before <- js(b, sprintf("(%s?.textContent.match(/Request failed/g) || []).length", MSGS))
+    send(b, what)
+    wait_for(b, sprintf("(%s?.textContent.match(/Request failed/g) || []).length > %d", MSGS, before),
+             paste(layout, what, "message"), 60)
+    wait_for(b, composer_ready, paste(layout, what, "composer ready"))
+    Sys.sleep(1)
+    assert(identical(as.integer(notifications(b)), 0L), layout, ": ", what,
+           " also showed a notification")
+    if (shield) assert(!isTRUE(js(b, "document.body.innerHTML.includes('MOCKSECRET') || document.body.innerHTML.includes('partial file')")),
+                       layout, ": raw error details under a Data Shield")
+    if (identical(layout, "dsh"))
+      assert(isTRUE(js(b, "!!document.querySelector('.shiny-chat-retry-btn')")), layout, ": no Retry after ", what)
+    send_and_wait(b, "and now a normal message", paste(layout, "reply after", what))
+  }
+}
+
 results <- list()
 for (layout in layouts) {
   for (shield in c(FALSE, TRUE)) {
@@ -249,11 +321,13 @@ for (layout in layouts) {
         check_basic(b, layout)
         if (identical(layout, "dsh")) check_history(b, layout)
       }
+      check_tool_error(b, layout, shield, app)
+      check_request_failure(b, layout, shield)
       "ok"
     }, error = function(e) conditionMessage(e))
     if (!is.null(b)) try(b$close(), silent = TRUE)
-    errs <- grep("Could not save|Error|error", readLines(paste0(app$log, ".stderr"), warn = FALSE),
-                 value = TRUE)
+    errs <- grep("Could not save|Could not capture|Error in |Warning: Error|Unhandled",
+                 readLines(paste0(app$log, ".stderr"), warn = FALSE), value = TRUE)
     app$proc$kill()
     if (identical(res, "ok") && length(errs)) res <- paste("server errors:", paste(head(errs, 5), collapse = " | "))
     results[[label]] <- res

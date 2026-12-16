@@ -4,6 +4,8 @@
 //   message contains "bash"    -> shell tool (DSH bash with sandbox escalation / codeagent Bash)
 //   otherwise                  -> read tool on R/demo.R
 //   contains "slowly"         -> no tool, the reply streams slowly (Stop tests)
+//   contains "boom"           -> the host tool Boom (it throws; error-path tests)
+//   contains "fail the request" -> HTTP 500 at start; "fail midway" -> the stream breaks
 // After a tool result it streams the same markdown reply. No network beyond localhost.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -77,6 +79,7 @@ function plan(tools, userText) {
       { name: 'note', label: 'Footnote', type: 'textarea' } ] }];
   if (/slow job/i.test(userText) && has('SlowJob')) return ['SlowJob', { n: 3, _intent: 'Run the slow job' }];
   if (/slowly/i.test(userText)) return null;
+  if (/boom/i.test(userText) && has('Boom')) return ['Boom', { n: 1, _intent: 'Run Boom' }];
   if (has('read')) return ['read', { file_path: 'R/demo.R' }];
   if (has('Read')) return ['Read', { file_path: 'R/demo.R', _intent: 'Read R/demo.R' }];
   return null;
@@ -117,7 +120,16 @@ http.createServer((req, res) => {
       return res.end(JSON.stringify({ id: base.id, object: 'chat.completion', model: base.model,
         choices: [{ index: 0, message, finish_reason: step ? 'tool_calls' : 'stop' }], usage }));
     }
+    if (/fail the request/i.test(users.at(-1) || '')) {
+      res.writeHead(500, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ error: { message: 'mock upstream failure MOCKSECRET-500', type: 'server_error' } }));
+    }
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    if (/fail midway/i.test(users.at(-1) || '')) {
+      sse(res, { ...base, choices: [{ index: 0, delta: { role: 'assistant', content: 'Starting the answer' } }] });
+      await new Promise(r => setTimeout(r, 200));
+      return res.destroy();
+    }
     if (step) {
       sse(res, { ...base, choices: [{ index: 0, delta: { role: 'assistant', content: 'Let me look at the file first.' } }] });
       sse(res, { ...base, choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_' + Date.now(), type: 'function', function: { name: step[0], arguments: '' } }] } }] });

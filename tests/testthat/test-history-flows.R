@@ -254,3 +254,76 @@ test_that("without a shinychat history the chat UI is released", {
   expect_identical(sent[[1]][[2]]$action$type, "history_update")
   expect_false(sent[[1]][[2]]$action$enabled)
 })
+
+# A model that calls the host tool Boom first, then answers once the tool
+# result (an error) is in the request.
+.boom_model <- function() {
+  app <- webfakes::new_app()
+  app$post("/v1/chat/completions", function(req, res) {
+    body <- rawToChar(req$.body)
+    chunk <- function(delta, finish = NULL) paste0("data: ", jsonlite::toJSON(list(
+      id = "c1", object = "chat.completion.chunk", created = 1L, model = "m",
+      choices = list(list(index = 0L, delta = delta, finish_reason = finish))),
+      auto_unbox = TRUE, null = "null"), "\n\n")
+    out <- if (grepl('"role":"tool"', body, fixed = TRUE)) {
+      paste0(chunk(list(role = "assistant", content = "The tool failed; here is the answer.")),
+             chunk(setNames(list(), character()), "stop"))
+    } else {
+      paste0(chunk(list(role = "assistant", tool_calls = list(list(index = 0L, id = "call_1",
+               type = "function", `function` = list(name = "Boom", arguments = "{\"n\":1}"))))),
+             chunk(setNames(list(), character()), "tool_calls"))
+    }
+    res$set_header("Content-Type", "text/event-stream")$send(paste0(out, "data: [DONE]\n\n"))
+  })
+  webfakes::new_app_process(app)
+}
+
+.boom_tool <- function() ellmer::tool(function(n) stop("Boom exploded on SUBJECT004"),
+  name = "Boom", description = "Always fails.", arguments = list(n = ellmer::type_integer("n")))
+
+for (shielded in c(FALSE, TRUE)) local({
+  shielded <- shielded
+  test_that(paste("a throwing host tool ends its turn and is saved and restored",
+                  if (shielded) "(Data Shield: its message stays off the display)" else ""), {
+    home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+    web <- .boom_model()
+    dir <- withr::local_tempdir()
+    client <- .flow_client(web$url("/v1"), shield = if (shielded) .flow_shield("redact"))
+    conv <- NULL
+    shiny::testServer(function(input, output, session) {
+      session$userData$srv <- codeagent_server(input, output, session, client,
+        history = .flow_opts(dir), tools = list(.boom_tool()), tool_meta = list(Boom = "read"))
+    }, {
+      session$flushReact()
+      # deferred setup (onFlushed) registers the host tool
+      for (i in 1:20) { later::run_now(0.02); session$flushReact() }
+      owner <- .history_owner(session)
+      suppressWarnings(.flow_send(session, owner, "please boom"))
+      expect_identical(.flow_leaf(owner)@status, "ok")
+      expect_identical(.flow_leaf(owner)@checkpoint, "valid")
+      expect_true("Boom" %in% names(client$chat$get_tools()))
+      shown <- .flow_record(dir, "messages")
+      expect_match(shown, "here is the answer", fixed = TRUE)
+      if (shielded) expect_false(grepl("SUBJECT004", shown, fixed = TRUE))
+      suppressWarnings(.flow_send(session, owner, "again"))
+      expect_identical(.flow_leaf(owner)@checkpoint, "valid")
+      conv <<- shiny::isolate(owner$conversation_id())
+    })
+    # a reload: a new session opens the saved conversation
+    client2 <- .flow_client(web$url("/v1"), shield = if (shielded) .flow_shield("redact"))
+    shiny::testServer(function(input, output, session) {
+      codeagent_server(input, output, session, client2, history = .flow_opts(dir),
+                       tools = list(.boom_tool()), tool_meta = list(Boom = "read"))
+    }, {
+      session$flushReact()
+      owner <- .history_owner(session)
+      owner$switch_to(conv)
+      for (i in 1:20) { later::run_now(0.02); session$flushReact() }
+      roles <- vapply(client2$chat$get_turns(), function(t) t@role, "")
+      expect_true(length(roles) >= 4L)
+      results <- unlist(lapply(client2$chat$get_turns(), function(t)
+        Filter(function(x) S7::S7_inherits(x, ellmer::ContentToolResult), t@contents)))
+      expect_true(length(results) >= 1L)              # the failed tool call came back
+    })
+  })
+})
