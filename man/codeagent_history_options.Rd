@@ -4,7 +4,13 @@
 \alias{codeagent_history_options}
 \title{shinychat history stored with codeagent's project data}
 \usage{
-codeagent_history_options(cwd = getwd(), user = NULL, max_store_mb = NULL, ...)
+codeagent_history_options(
+  cwd = getwd(),
+  user = NULL,
+  max_store_mb = NULL,
+  stale_after = NULL,
+  ...
+)
 }
 \arguments{
 \item{cwd}{Project directory; selects the store directory.}
@@ -16,6 +22,14 @@ running the app.}
 \item{max_store_mb}{Size limit per user and project. \code{NULL} (default): no
 limit. A number lets shinychat delete that user's oldest conversations once
 the limit is exceeded.}
+
+\item{stale_after}{Seconds after which a conversation whose last reply is
+still unfinished (its R process died mid-reply) opens with that reply as
+failed ("The reply was interrupted.", Retry) instead of read-only. \code{NULL}
+(default): \code{getOption("codeagent.history_stale_after", 600)}, which also
+applies to a \code{shinychat::history_options()} given to
+\code{\link[=codeagent_server]{codeagent_server()}}. A reply unfinished for less than this may still be
+running in another process and stays read-only (New chat).}
 
 \item{...}{Further arguments to \code{\link[shinychat:history_options]{shinychat::history_options()}} (e.g.
 \code{restore_mode}, \code{title}). \code{title} defaults to \code{NULL} here: the first user

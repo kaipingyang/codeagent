@@ -123,3 +123,86 @@ test_that("a failed history write: cause in the log; a fixed notice to an open p
   expect_warning(.history_log_failure("y", NULL, cause, session = page(FALSE)), "y")
   expect_length(shown, 1L)
 })
+
+# --- stale tails left by a dead process -----------------------------------------
+
+.stale_record <- function(status, checkpoint = "candidate", updated = "2026-12-16T10:00:00Z") {
+  list(schema_version = 2L, id = "c_1", updated_at = updated, response_count = 1L,
+       active_leaf = "n_0002",
+       nodes = list(
+         n_0000 = list(status = "pending", checkpoint = "valid", children = list("n_0001")),
+         n_0001 = list(parent_id = "n_0000", status = "ok", checkpoint = "valid",
+                       input = list(segments = list(list(content = "a")))),
+         n_0002 = list(parent_id = "n_0001", status = status, checkpoint = checkpoint,
+                       input = list(segments = list(list(content = "b"))))))
+}
+.at <- function(x) as.POSIXct(x, tz = "UTC")
+none_live <- function(...) FALSE
+
+test_that("a settled-but-unmarked last reply opens valid, whatever its age", {
+  expect_message(r <- .history_repair_record(.stale_record("ok"), 600,
+                                             now = .at("2026-12-16 10:00:01"), is_live = none_live),
+                 "settled the last exchange")
+  expect_identical(r$nodes$n_0002$checkpoint, "valid")
+  expect_identical(r$nodes$n_0002$status, "ok")
+  expect_identical(r$response_count, 2L)
+})
+
+test_that("a stale pending tail becomes a failed exchange; a fresh one is left alone", {
+  rec <- .stale_record("pending")
+  # exactly at the threshold: repaired
+  expect_message(r <- .history_repair_record(rec, 600, now = .at("2026-12-16 10:10:00"),
+                                             is_live = none_live), "interrupted")
+  expect_identical(r$nodes$n_0002$status, "error")
+  expect_identical(r$nodes$n_0002$checkpoint, "invalid")
+  expect_identical(r$nodes$n_0002$error$message, "The reply was interrupted.")
+  expect_identical(r$nodes$n_0001$checkpoint, "valid")          # Retry's parent
+  # one second short: left to shinychat (read-only)
+  expect_identical(.history_repair_record(rec, 600, now = .at("2026-12-16 10:09:59"),
+                                          is_live = none_live), rec)
+  # never one a live owner in this process answers
+  expect_identical(.history_repair_record(rec, 0, now = .at("2026-12-17 10:00:00"),
+                                          is_live = function(rid, nid) TRUE), rec)
+})
+
+test_that("a store record without the time of its last write is left read-only", {
+  rec <- .stale_record("pending", updated = NULL)
+  expect_message(r <- .history_repair_record(rec, 0, is_live = none_live), "no time of its last write")
+  expect_identical(r, rec)
+})
+
+test_that("other records pass through untouched", {
+  for (rec in list(.stale_record("ok", "valid"), .stale_record("error", "valid"),
+                   list(schema_version = 1L, nodes = list()), NULL))
+    expect_identical(.history_repair_record(rec, 0, is_live = none_live), rec)
+})
+
+test_that("the repairing store reads through the repair and delegates everything else", {
+  inner <- shinychat::FileConversationStore$new(dir = withr::local_tempdir())
+  part <- utils::getFromNamespace("conversation_partition", "shinychat")("chat", "u")
+  rec <- .stale_record("pending", updated = "2000-01-01T00:00:00Z")
+  rec$title <- "T"; rec$created_at <- "2000-01-01T00:00:00Z"
+  store <- .HistoryRepairStore$new(inner, stale_after = 60)
+  expect_s3_class(store, "ConversationStore")
+  # the memory store too
+  mem <- .HistoryRepairStore$new(utils::getFromNamespace("resolve_store", "shinychat")("memory"), 60)
+  for (st in list(store, mem)) {
+    st$inner$put(part, rec)
+    expect_identical(st$inner$get(part, "c_1")$nodes$n_0002$status, "pending")   # stored as is
+    expect_message(got <- st$get(part, "c_1"), "interrupted")
+    expect_identical(got$nodes$n_0002$status, "error")
+    expect_identical(st$inner$get(part, "c_1")$nodes$n_0002$status, "pending")   # read only
+    expect_length(st$list(part), 1L)
+    st$delete(part, "c_1")
+    expect_length(st$list(part), 0L)
+  }
+})
+
+test_that("the threshold: codeagent_history_options(), then the R option, then 10 minutes", {
+  expect_identical(.history_stale_after(NULL), 600)
+  withr::local_options(codeagent.history_stale_after = 5)
+  expect_identical(.history_stale_after(shinychat::history_options()), 5)
+  opts <- codeagent_history_options(withr::local_tempdir(), stale_after = 30)
+  expect_identical(.history_stale_after(opts), 30)
+  expect_error(codeagent_history_options(withr::local_tempdir(), stale_after = -1), "stale_after")
+})

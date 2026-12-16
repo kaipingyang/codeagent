@@ -53,8 +53,34 @@ NULL
   if (is.null(owner)) return(NULL)
   ownership <- tryCatch(owner$bind_stream(chat, source = source),
                         error = function(e) NULL)
-  if (is.null(ownership)) FALSE else ownership
+  if (is.null(ownership)) return(FALSE)
+  .history_live_add(ownership)
+  ownership
 }
+
+# Exchanges a live owner in this process is answering (conversation id +
+# exchange id), from the moment they are bound until their stream ended. The
+# stale-tail repair (.history_repair_record()) never touches one of them.
+.history_live <- new.env(parent = emptyenv())
+.history_live_key <- function(ownership) {
+  rid <- tryCatch(ownership$owner$record@id, error = function(e) NULL)
+  nid <- tryCatch(ownership$exchange_id, error = function(e) NULL)
+  if (!is.character(rid) || !is.character(nid)) return(NULL)
+  paste(rid, nid, sep = "/")
+}
+.history_live_add <- function(ownership) {
+  key <- .history_live_key(ownership)
+  if (!is.null(key)) assign(key, TRUE, envir = .history_live)
+  invisible(key)
+}
+.history_live_remove <- function(ownership) {
+  key <- .history_live_key(ownership)
+  if (!is.null(key) && exists(key, envir = .history_live, inherits = FALSE))
+    rm(list = key, envir = .history_live)
+  invisible(key)
+}
+.history_is_live <- function(record_id, node_id)
+  exists(paste(record_id, node_id, sep = "/"), envir = .history_live, inherits = FALSE)
 
 # Show a turn's output. Without history: chat_append(). With history: the
 # exchange's bound stream; a receipt that is no longer current (Stop before
@@ -64,6 +90,7 @@ NULL
     return(shinychat::chat_append(id, x, session = session))
   if (!isTRUE(tryCatch(ownership$current(), error = function(e) FALSE))) {
     tryCatch(ownership$drained(), error = function(e) NULL)
+    .history_live_remove(ownership)
     return(promises::promise_resolve(NULL))
   }
   gen <- .shinychat_internal("as_generator")(x)
@@ -82,7 +109,10 @@ NULL
       .history_conclude_closed(session, ownership, "error")
       stop(reason)
     })
-  promises::finally(p, function() .history_settle_now(session, ownership))
+  promises::finally(p, function() {
+    .history_settle_now(session, ownership)
+    .history_live_remove(ownership)
+  })
 }
 
 # A history write codeagent attempted failed. The server log always gets the
@@ -285,6 +315,101 @@ NULL
   tryCatch({ chat$set_turns(turns); TRUE }, error = function(e) FALSE)
 }
 
+# --- Stale tails of conversations whose R process died ------------------------
+#
+# A conversation whose last exchange is still `pending` (the process died
+# mid-reply) or an `ok` "candidate" (died after the reply, before settling)
+# opens in shinychat as an interrupted, read-only view: New chat only, and a
+# complete reply of the candidate case is hidden. codeagent repairs such a
+# tail when the record is read from the store -- before shinychat decides on
+# isolation -- for every path that loads a record (page load, the list, a
+# switch):
+# * `ok` + candidate: the reply and the model context are complete; only the
+#   settlement (values, valid checkpoint) is missing. Mark it valid; its
+#   values resolve from its own entry or its parent's. Safe whatever other
+#   processes do.
+# * `pending`, last written (`updated_at`) at least `stale_after` seconds
+#   ago: a failed terminal "The reply was interrupted." under its valid
+#   parent, so Retry and Edit work. A fresher pending tail may still be
+#   answered by another process: left to shinychat (read-only). A record
+#   without `updated_at` (a custom store) is left too, with a log line.
+# Never an exchange a live owner in this process is answering
+# (.history_live), and never written back by the read itself.
+
+.HISTORY_STALE_AFTER <- 600   # seconds
+.HISTORY_INTERRUPTED <- "The reply was interrupted."
+
+.history_stale_after <- function(options = NULL) {
+  v <- options$codeagent_stale_after %||%
+    getOption("codeagent.history_stale_after", .HISTORY_STALE_AFTER)
+  if (!is.numeric(v) || length(v) != 1L || is.na(v) || v < 0) {
+    warning("[codeagent] history: `stale_after` must be a non-negative number of seconds; ",
+            "using ", .HISTORY_STALE_AFTER, ".", call. = FALSE)
+    v <- .HISTORY_STALE_AFTER
+  }
+  as.numeric(v)
+}
+
+.history_parse_time <- function(x) {
+  if (!is.character(x) || length(x) != 1L || !nzchar(x)) return(NA)
+  as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+}
+
+# The repair itself, on the plain stored list (schema 2). Returns the record,
+# repaired or not.
+.history_repair_record <- function(raw, stale_after = .HISTORY_STALE_AFTER,
+                                   now = Sys.time(), is_live = .history_is_live) {
+  if (!is.list(raw) || !identical(suppressWarnings(as.integer(raw$schema_version)), 2L))
+    return(raw)
+  leaf <- raw$active_leaf
+  if (!is.character(leaf) || length(leaf) != 1L) return(raw)
+  node <- raw$nodes[[leaf]]
+  if (!is.list(node) || is.null(node$input)) return(raw)
+  if (isTRUE(tryCatch(is_live(raw$id, leaf), error = function(e) FALSE))) return(raw)
+  status <- node$status; checkpoint <- node$checkpoint
+  if (identical(status, "ok") && identical(checkpoint, "candidate")) {
+    raw$nodes[[leaf]]$checkpoint <- "valid"
+    raw$response_count <- as.integer(raw$response_count %||% 0L) + 1L
+    message("[codeagent] history: conversation ", raw$id, ": settled the last exchange (",
+            leaf, ") that was left unsettled")
+    return(raw)
+  }
+  if (!identical(status, "pending")) return(raw)
+  written <- .history_parse_time(raw$updated_at)
+  if (is.na(written)) {
+    message("[codeagent] history: conversation ", raw$id, ": its last exchange (", leaf,
+            ") is pending, but the record has no time of its last write; left read-only")
+    return(raw)
+  }
+  age <- as.numeric(difftime(now, written, units = "secs"))
+  if (age < stale_after) return(raw)
+  raw$nodes[[leaf]]$status <- "error"
+  raw$nodes[[leaf]]$error <- list(message = .HISTORY_INTERRUPTED)
+  raw$nodes[[leaf]]$checkpoint <- "invalid"
+  message("[codeagent] history: conversation ", raw$id, ": its last exchange (", leaf,
+          ") was interrupted ", round(age), "s ago; shown as failed (Retry)")
+  raw
+}
+
+# The store a history owner gets: the host's store, read through the repair.
+.HistoryRepairStore <- R6::R6Class(".HistoryRepairStore",
+  inherit = shinychat::ConversationStore,
+  public = list(
+    inner = NULL, stale_after = NULL,
+    initialize = function(inner, stale_after = .HISTORY_STALE_AFTER) {
+      self$inner <- inner
+      self$stale_after <- stale_after
+    },
+    list = function(partition) self$inner$list(partition),
+    get = function(partition, id)
+      .history_repair_record(self$inner$get(partition, id), self$stale_after),
+    put = function(partition, record) self$inner$put(partition, record),
+    delete = function(partition, id) self$inner$delete(partition, id),
+    search = function(partition, query) self$inner$search(partition, query),
+    total_size = function(partition) self$inner$total_size(partition)
+  )
+)
+
 .enable_shinychat_history <- function(input, session, chat, core, options,
                                       greeting = NULL, on_restore = NULL) {
   if (!inherits(options, "chat_history_config"))
@@ -293,6 +418,10 @@ NULL
   settings <- core$settings
   state    <- core$state
   cwd      <- settings$cwd %||% getwd()
+
+  # Conversations left by a process that died mid-turn open repaired (above).
+  options$store <- .HistoryRepairStore$new(
+    .shinychat_internal("resolve_store")(options$store), .history_stale_after(options))
 
   # A title is shown without the Data Shield output gate, and both "auto"
   # (the model) and a host function(turns) read the model's raw turns: with a
@@ -485,13 +614,24 @@ NULL
 #' @param max_store_mb Size limit per user and project. `NULL` (default): no
 #'   limit. A number lets shinychat delete that user's oldest conversations once
 #'   the limit is exceeded.
+#' @param stale_after Seconds after which a conversation whose last reply is
+#'   still unfinished (its R process died mid-reply) opens with that reply as
+#'   failed ("The reply was interrupted.", Retry) instead of read-only. `NULL`
+#'   (default): `getOption("codeagent.history_stale_after", 600)`, which also
+#'   applies to a `shinychat::history_options()` given to
+#'   [codeagent_server()]. A reply unfinished for less than this may still be
+#'   running in another process and stays read-only (New chat).
 #' @param ... Further arguments to [shinychat::history_options()] (e.g.
 #'   `restore_mode`, `title`). `title` defaults to `NULL` here: the first user
 #'   message, no extra model call.
 #' @return A shinychat history configuration.
 #' @export
 codeagent_history_options <- function(cwd = getwd(), user = NULL,
-                                      max_store_mb = NULL, ...) {
+                                      max_store_mb = NULL, stale_after = NULL, ...) {
+  if (!is.null(stale_after) &&
+      !(is.numeric(stale_after) && length(stale_after) == 1L && !is.na(stale_after) &&
+        stale_after >= 0))
+    stop("`stale_after` must be NULL or a non-negative number of seconds.", call. = FALSE)
   if (!is.null(max_store_mb) &&
       !(is.numeric(max_store_mb) && length(max_store_mb) == 1L &&
         !is.na(max_store_mb) && max_store_mb > 0))
@@ -505,9 +645,11 @@ codeagent_history_options <- function(cwd = getwd(), user = NULL,
     }
   args <- list(...)
   if (!"title" %in% names(args)) args["title"] <- list(NULL)
-  do.call(shinychat::history_options, c(list(
+  opts <- do.call(shinychat::history_options, c(list(
     scope = scope,
     store = shinychat::FileConversationStore$new(
       dir = file.path(.get_project_session_dir(cwd), "history")),
     max_store_mb = max_store_mb), args))
+  opts$codeagent_stale_after <- stale_after
+  opts
 }

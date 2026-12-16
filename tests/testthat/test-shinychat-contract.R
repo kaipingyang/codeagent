@@ -261,3 +261,48 @@ test_that("shinychat reports its own failed history writes to the page", {
   expect_match(src(sc("HistoryOwnerV2")$private_methods$schedule_settlement),
                "notify_error(\"Could not settle conversation\", e)", fixed = TRUE)
 })
+
+test_that("stale-tail repair: the store and record shape it relies on", {
+  # .HistoryRepairStore wraps the resolved store; .history_repair_record()
+  # edits the stored list. Pinned: the store resolution, the methods the
+  # owner calls on a store, the record fields read and written, and that an
+  # error + invalid leaf restores selected with Retry.
+  skip_if_old_shinychat()
+  src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
+  expect_identical(names(formals(sc("resolve_store"))), "store")
+  expect_s3_class(sc("resolve_store")("memory"), "ConversationStore")
+  owner_src <- paste(vapply(c(sc("HistoryOwnerV2")$public_methods, sc("HistoryOwnerV2")$private_methods),
+                            function(f) if (is.function(f)) src(f) else "", ""), collapse = " ")
+  used <- unique(regmatches(owner_src, gregexpr("private\\$store\\$[a-z_]+", owner_src))[[1]])
+  expect_true(all(sub("private\\$store\\$", "", used) %in% c("list", "get", "put", "delete")))
+  priv <- sc("HistoryOwnerV2")$private_methods
+  expect_match(src(priv$retry_target), "node@status %in% c(\"error\", \"cancelled\") && !is.null(node@input)", fixed = TRUE)
+  expect_match(src(sc("hist_v2_node_restorable_invalid_terminal")),
+               "node@status %in% c(\"ok\", \"error\")", fixed = TRUE)
+  # a stored record has the fields the repair reads and writes
+  client <- ellmer::chat_anthropic(model = "claude-sonnet-4-6")
+  store <- sc("resolve_store")("memory")
+  shiny::testServer(function(input, output, session) {
+    sc("enable_history")("chat", client,
+      options = shinychat::history_options(restore_mode = "none", scope = "u", store = store, title = NULL),
+      session = session, response_hooks = list(start = function(x) NULL, busy = function() FALSE,
+                                               commit = function(x) NULL))
+  }, {
+    session$flushReact()
+    owner <- sc("resolve_history_owner")(session, "chat")
+    owner$admit_wire_input(list(text = "hi", client_message_id = "m1"), function(a) list("hi"))
+    raw <- store$get(owner$partition, owner$record@id)
+    expect_identical(as.integer(raw$schema_version), 2L)
+    expect_true(all(c("id", "updated_at", "active_leaf", "nodes", "response_count") %in% names(raw)))
+    leaf <- raw$nodes[[raw$active_leaf]]
+    expect_identical(leaf$status, "pending")
+    expect_true(all(c("status", "checkpoint", "input", "parent_id") %in% names(leaf)))
+    expect_false(is.na(.history_parse_time(raw$updated_at)))
+    # the repaired list parses back into a record that restores without isolation
+    raw$nodes[[raw$active_leaf]]$status <- "error"
+    raw$nodes[[raw$active_leaf]]$error <- list(message = "The reply was interrupted.")
+    raw$nodes[[raw$active_leaf]]$checkpoint <- "invalid"
+    rec <- sc("hist_v2_record_from_list")(raw)
+    expect_false(sc("hist_v2_record_requires_isolation")(rec))
+  })
+})
