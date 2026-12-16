@@ -100,5 +100,7 @@ test_that("a failed exchange is reported to the owner, not thrown", {
   expect_false(calls$open)
   expect_identical(calls$error, utils::getFromNamespace("HIST_V2_ERROR_STREAM_TERMINAL", "shinychat"))
   broken <- list(streamed = function() stop("x"))
-  expect_error(.history_fail_exchange(session, broken), class = "codeagent_request_failed")
+  expect_warning(
+    expect_error(.history_fail_exchange(session, broken), class = "codeagent_request_failed"),
+    "could not record the failed exchange")
 })
