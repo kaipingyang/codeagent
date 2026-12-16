@@ -67,6 +67,38 @@ NULL
            "\n\n</details>")
 }
 
+# How a turn's display stream closes once the model stream ended, kept out of
+# the coroutine. Returns what to show, the finalized reply (NULL when none),
+# whether host suggestions were produced, and whether the exchange fails.
+# Under history a stopped turn shows nothing more (shinychat no longer reads
+# the stream). Errors of the finalizer or the host code become the same
+# request-failed message as a model error (never a raw notification).
+.turn_close <- function(failed, owned, interrupted, finalize, buffered,
+                        turn_end_fn, chat, round_start, prompt) {
+  out <- list(show = list(), value = NULL, suggested = FALSE, fail = FALSE)
+  if (isTRUE(owned) && isTRUE(interrupted)) return(out)
+  if (is.null(failed)) {
+    suggest <- isTRUE(owned) && is.function(turn_end_fn)
+    r <- tryCatch({
+      value <- finalize()
+      ui <- if (suggest) .host_turn_end_ui(turn_end_fn, chat, round_start, prompt,
+                                           value$text %||% "")
+      list(value = value, ui = ui)
+    }, error = function(e) e)
+    if (!inherits(r, "error")) {
+      out$value <- r$value
+      out$suggested <- suggest
+      out$show <- Filter(Negate(is.null), list(.turn_tail_text(r$value, buffered), r$ui))
+      return(out)
+    }
+    failed <- r
+  }
+  if (isTRUE(interrupted)) return(out)
+  out$show <- list(.request_failed_text(failed, buffered))
+  out$fail <- isTRUE(owned)
+  out
+}
+
 .gated_tool_request <- function(req, settings, chat) {
   args <- req@arguments
   if (!length(args)) return(req)
@@ -310,23 +342,17 @@ server_chat <- function(input, output, session, chat, settings,
         }
       }, error = function(e) failed <<- e)
       if (owned && interrupted()) .history_unremind_stopped_turn(chat)
-      if (is.null(failed)) {
-        fin$value <- .finalize_server_reply(chat, settings, citation_registry)
-        tail_text <- .turn_tail_text(fin$value, .buffer_output)
-        if (!is.null(tail_text)) yield(tail_text)
-        # The host's next-step suggestions close the same message (history
-        # records them with the exchange).
-        if (owned && is.function(turn_end_fn)) {
-          fin$suggested <- TRUE
-          ui <- .host_turn_end_ui(turn_end_fn, chat, round_start, text_part,
-                                  fin$value$text %||% "")
-          if (!is.null(ui)) yield(ui)
-        }
-      } else if (!interrupted()) {
-        yield(.request_failed_text(failed, .buffer_output))
-        # History records the exchange as failed and offers Retry.
-        if (owned) stop(.history_request_failed())
-      }
+      # Settle the canvas before the exchange concludes: history captures the
+      # canvas with it (a stopped round's ops ellmer dropped are rolled back).
+      .genui_end_turn(settings, chat)
+      closing <- .turn_close(failed, owned, interrupted(),
+                             function() .finalize_server_reply(chat, settings, citation_registry),
+                             .buffer_output, turn_end_fn, chat, round_start, text_part)
+      fin$value <- closing$value
+      fin$suggested <- closing$suggested
+      for (x in closing$show) yield(x)
+      # History records the exchange as failed and offers Retry.
+      if (isTRUE(closing$fail)) stop(.history_request_failed())
       # The generator's last value reaches chat_append() like a chunk: end on
       # NULL.
       invisible(NULL)
@@ -420,9 +446,11 @@ server_chat <- function(input, output, session, chat, settings,
     if (isFALSE(ownership)) return(invisible(FALSE))
     if (.stream_is_running(stream_task) ||
         isTRUE(shiny::isolate(state$busy))) {   # e.g. /compact in progress
-      if (!is.null(ownership))
-        .show_turn(session, "A reply is still running; send this again when it has finished.",
-                   ownership)
+      # The owner already admitted it: answer, and record it as failed so the
+      # user can Retry it once the running reply finished.
+      if (!is.null(ownership)) {
+        .busy_p <- .show_turn(session, .history_busy_answer(), ownership)
+      }
       return(invisible(FALSE))
     }
     # Extract plain-text portion for slash-command detection
@@ -455,8 +483,9 @@ server_chat <- function(input, output, session, chat, settings,
     o <- turn_owned$ownership
     turn_owned$ownership <- NULL
     if (!is.null(o) && isTRUE(tryCatch(o$current(), error = function(e) FALSE)))
-      tryCatch(.show_turn(session, "**Request failed.** The turn could not start.", o),
-               error = function(e) NULL)
+      .failed_p <- tryCatch(.show_turn(session, "**Request failed.** The turn could not start.", o),
+                            error = function(e) NULL)
+    invisible(NULL)   # never end an observer on a promise (it would stall the flush)
   })
 
   shiny::observeEvent(input$chat_user_input, {

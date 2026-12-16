@@ -649,6 +649,7 @@ codeagent_app <- function(
       ws <- .dsh_workspace_server(input, output, session, state, chat_obj, cwd,
                                   canvas = if (isTRUE(genui_ui)) canvas else NULL)
     } else {
+      .history_release_composer(session)
       server_sessions(input, output, session,
                       chat        = chat_obj,
                       cwd         = cwd,

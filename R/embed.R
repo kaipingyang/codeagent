@@ -211,13 +211,24 @@ codeagent_mode_ui <- function(modes = c("Ask before changes" = "default",
 #'   [shinychat::history_options()] for shinychat's history (list, switch, new,
 #'   rename, delete, Edit and Retry branches, restore on reload -- set
 #'   `codeagent_chat_ui(history = TRUE)`); or `"codeagent"` for codeagent's own
-#'   list ([codeagent_sessions_ui()]). With shinychat's history each exchange
-#'   records what the user saw (Data Shield output gate applied, no injected
-#'   context) and the model context it ended with (compaction included), so
-#'   opening, editing or retrying continues from the right context; the
-#'   session id of codeagent's session log ([save_session()]) and the canvas
-#'   are saved with it. With a Data Shield, a `title = "auto"` option becomes
-#'   `NULL` (the title would be unreviewed model output).
+#'   list ([codeagent_sessions_ui()]). With shinychat's history the browser is
+#'   sent only what the user saw (Data Shield output gate applied, no injected
+#'   context), but the store keeps the model's context too, as codeagent's own
+#'   session log ([save_session()]) does: the model's turns as sent and
+#'   received (raw text before the output gate, thinking, the injected
+#'   `<system-reminder>` blocks with working directory, memories and
+#'   `on_user_prompt` context, tool results) and the system prompt, plus each
+#'   message exactly as the user typed or attached it (also a message the
+#'   input gate then blocked or redacted). That is what lets opening, editing
+#'   or retrying continue from the right context. Put the store where the
+#'   session log may live (server-side, per user). codeagent's session id and
+#'   the canvas are saved with each exchange. With a Data Shield the title is
+#'   the first user message: `title = "auto"` and a title function are
+#'   turned off (they read the model's raw turns and are shown ungated).
+#'   Without a shield, an `"auto"` title is written by the model from the
+#'   first exchange as recorded, `<system-reminder>` included. A chat UI
+#'   built with `history = TRUE` is released when `history` is not a
+#'   [shinychat::history_options()].
 #' @param greeting With `history`: the greeting shown again on a new
 #'   conversation (the one given to [codeagent_chat_ui()]).
 #' @param modes `NULL` (the client's permission mode, fixed) or the named
@@ -366,9 +377,10 @@ codeagent_server <- function(input, output, session, client, tools = list(),
                     cwd = core$settings$cwd %||% getwd(), state = core$state,
                     stream_task = core$stream_task, settings = core$settings,
                     default_greeting = FALSE, on_restore = on_restore)
-  else if (inherits(history, "chat_history_config"))
+  if (inherits(history, "chat_history_config"))
     .enable_shinychat_history(input, session, client$chat, core, history,
                               greeting = greeting, on_restore = on_restore)
+  else .history_release_composer(session)
   if (!is.null(modes))
     .serve_host_modes(input, client$chat, core, modes)
   if (!is.null(themes)) .serve_host_themes(input, session, themes, on_theme)
