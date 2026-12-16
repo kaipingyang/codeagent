@@ -165,10 +165,13 @@ test_that("host tools returning a data frame or a list are recorded as JSON", {
   }
 })
 
-test_that(".record_safe() keeps other classed values; an official display keeps its card", {
+test_that(".record_safe() keeps other classed values (POSIXlt as POSIXct); an official display keeps its card", {
   lt <- as.POSIXlt("2026-01-02 03:04:05", tz = "UTC")
   res <- ellmer::ContentToolResult("x", extra = list(when = lt))
-  expect_s3_class(.record_safe_extra(res)@extra$when, "POSIXlt")
+  expect_s3_class(.record_safe_extra(res)@extra$when, "POSIXct")       # same instant
+  expect_equal(as.numeric(.record_safe_extra(res)@extra$when), as.numeric(as.POSIXct(lt)))
+  fac <- ellmer::ContentToolResult("x", extra = list(f = factor("a")))
+  expect_s3_class(.record_safe_extra(fac)@extra$f, "factor")            # other classes kept
   # a host display with only a title and icon, recorded as a plain list
   host <- ellmer::ContentToolResult("value text", extra = list(
     display = shinychat::tool_result_display(title = "Only a title", icon = "table")),

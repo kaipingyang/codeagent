@@ -118,14 +118,17 @@
   invisible(chat)
 }
 # A tool result is recorded with the conversation (session log, shinychat
-# history). shinychat's history writes the Chat's turns as JSON, which only
-# plain lists, vectors and HTML strings survive: a classed list (shinychat's
-# own tool_result_display() object), a tag, or a component that carries render
-# hooks (bslib::card(), tagFunction(), widgets) fails every later save of that
-# conversation. Such objects in `extra` are rendered to static HTML strings
-# (keeping their dependencies) and the display object becomes a plain list;
+# history). shinychat's history validates every recorded turn through
+# serializeJSON()/unserializeJSON() (since posit-dev/shinychat#503; before
+# it, through toJSON(), where even its own classed tool_result_display() and
+# plain tags failed). Values that carry closures -- a host card built from
+# components with render hooks (bslib::card(), tagFunction(), widgets) --
+# still fail it, as does a POSIXlt (its external-pointer scan never ends), and
+# a failed check makes every later save of that conversation fail. Such
+# objects in `extra` are rendered to static HTML strings (keeping their
+# dependencies), a POSIXlt becomes the same POSIXct, and the display object
+# becomes a plain list (which every shinychat build records and accepts);
 # strings, data frames and other classed values are left as they are.
-# shinychat accepts a plain-list display.
 .record_safe_extra <- function(result) {
   extra <- tryCatch(result@extra, error = function(e) NULL)
   if (!length(extra)) return(result)
@@ -143,6 +146,10 @@
     # shinychat's display object only: other classed lists (POSIXlt, ...)
     # are left as they are, with jsonlite's encoding of their class.
     if (inherits(x, "shinychat_tool_result_display")) x <- unclass(x)
+    # shinychat's recorded-turn check recurses into list elements, and every
+    # element of a POSIXlt is a POSIXlt again (C stack overflow): record the
+    # same instants as POSIXct.
+    else if (inherits(x, "POSIXlt")) return(as.POSIXct(x))
     else if (!is.null(oldClass(x))) return(x)
     for (i in seq_along(x)) if (!is.null(x[[i]])) x[i] <- list(.record_safe(x[[i]]))
   }
