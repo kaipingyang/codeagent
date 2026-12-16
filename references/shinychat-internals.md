@@ -57,3 +57,9 @@ test, candidates for the same upstream request):
   viewed but not continued", New chat); the interrupted exchange -- and a
   completed but unsettled last reply -- is not shown
   (`hist_v2_record_requires_isolation()`). Same with `chat_server()`.
+- A failed history write on an open page is reported by shinychat itself
+  (`notify_error()`: an error notification with a fixed text, the cause only
+  in the log); a failed settle is retried by its queued settlement, which
+  notifies "Could not settle conversation". codeagent therefore adds a
+  notification only for what shinychat cannot see (a canvas snapshot that
+  failed) and logs the cause of its own writes.

@@ -10,7 +10,11 @@
 * History writes codeagent makes itself (concluding a closed page's
   exchange, settling it, recording a failed exchange, the canvas snapshot)
   now report a failure in the server log with its cause instead of failing
-  silently. If the R process dies mid-reply, the conversation opens as
+  silently. An open page is told as shinychat tells it about its own failed
+  writes -- an error notification with a fixed text ("Could not save
+  conversation", "Could not settle conversation", or for a canvas snapshot
+  "Could not save the canvas with the conversation"), never the cause; a
+  closed page leaves only the log line. No retry. If the R process dies mid-reply, the conversation opens as
   shinychat's interrupted, read-only view (New chat continues); checked by
   the e2e gate.
 
