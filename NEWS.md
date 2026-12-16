@@ -1,5 +1,20 @@
 # codeagent (development version)
 
+* shinychat is pinned to `eaed094`, the head of the open upstream PR
+  posit-dev/shinychat#503 (fixes #496: history compares turns through
+  `serializeJSON()`, and a tool call that threw is stored as messages). Re-pin
+  to the merged commit once #503 lands. Deployed apps install shinychat from
+  the mirror repository kaipingyang/shinychat-pkg-r-mirror, because Posit
+  Connect's packrat cannot install a monorepo subdirectory.
+
+* Under shinychat history a failed request (HTTP error, broken stream) is
+  shown once, as codeagent's message (raw details withheld under a Data
+  Shield), and recorded as a failed exchange with Retry; it no longer also
+  raises shinychat's error notification. A host tool that throws ends its
+  turn normally and the conversation is saved and restored; a `POSIXlt` in a
+  tool result's `extra` is recorded as `POSIXct` (shinychat's recorded-turn
+  check does not terminate on a `POSIXlt`).
+
 * shinychat 0.5.1.9000 (exchange-tree history). Its `chat_ui()` /
   `page_chat()` now lock the send box until a history owner announces itself,
   and `chat_enable_history()` is defunct. Every codeagent chat UI passes
