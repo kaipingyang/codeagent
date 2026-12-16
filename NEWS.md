@@ -7,6 +7,15 @@
   the mirror repository kaipingyang/shinychat-pkg-r-mirror, because Posit
   Connect's packrat cannot install a monorepo subdirectory.
 
+* Under shinychat history the last exchange is saved as a valid,
+  continuable checkpoint even when the page is closed, reloaded or left the
+  moment the reply finished. Before, it stayed a `candidate` (settled only on
+  the session's next flush, which codeagent's turn task delayed) or, when
+  the page closed before the stream's promise chain ended, `pending`: the
+  reopened conversation then did not restore or accept a new message.
+  codeagent now concludes and settles the exchange as its stream drains,
+  through shinychat internals listed in `references/shinychat-internals.md`.
+
 * Under shinychat history a failed request (HTTP error, broken stream) is
   shown once, as codeagent's message (raw details withheld under a Data
   Shield), and recorded as a failed exchange with Retry; it no longer also
