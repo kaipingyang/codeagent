@@ -104,3 +104,22 @@ test_that("a failed exchange is reported to the owner, not thrown", {
     expect_error(.history_fail_exchange(session, broken), class = "codeagent_request_failed"),
     "could not record the failed exchange")
 })
+
+test_that("a failed history write: cause in the log; a fixed notice to an open page only", {
+  shown <- list()
+  page <- function(closed) list(isClosed = function() closed,
+    sendNotification = function(type, message) shown[[length(shown) + 1L]] <<- message)
+  cause <- simpleError("cannot open /srv/store/SUBJECT001.json")
+  expect_warning(.history_log_failure("the canvas is saved without its state", "n_0002", cause,
+                                      session = page(FALSE), notice = "Could not save the canvas"),
+                 "n_0002.*SUBJECT001")
+  expect_length(shown, 1L)
+  expect_match(shown[[1]]$html, "Could not save the canvas", fixed = TRUE)
+  expect_false(grepl("SUBJECT001", shown[[1]]$html, fixed = TRUE))   # never the cause
+  expect_identical(shown[[1]]$type, "error")
+  expect_null(shown[[1]]$duration)                                  # stays, like shinychat's
+  # a closed page, or a failure shinychat reports itself: the log only
+  expect_warning(.history_log_failure("x", NULL, cause, session = page(TRUE), notice = "N"), "x")
+  expect_warning(.history_log_failure("y", NULL, cause, session = page(FALSE)), "y")
+  expect_length(shown, 1L)
+})

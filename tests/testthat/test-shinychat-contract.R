@@ -250,3 +250,14 @@ test_that("an interrupted conversation (dead process) opens read-only", {
   expect_match(src(sc("HistoryOwnerV2")$public_methods$restore),
                "isolated <- hist_v2_record_requires_isolation(record)", fixed = TRUE)
 })
+
+test_that("shinychat reports its own failed history writes to the page", {
+  # Why codeagent adds a notification only where shinychat does not: a failed
+  # settle is retried by the queued settlement, which notifies; notify_error()
+  # shows a fixed text and logs the cause.
+  skip_if_old_shinychat()
+  src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
+  expect_match(src(sc("notify_error")), "shiny::showNotification(prefix, type = \"error\", duration = NULL)", fixed = TRUE)
+  expect_match(src(sc("HistoryOwnerV2")$private_methods$schedule_settlement),
+               "notify_error(\"Could not settle conversation\", e)", fixed = TRUE)
+})

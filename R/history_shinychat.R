@@ -85,14 +85,26 @@ NULL
   promises::finally(p, function() .history_settle_now(session, ownership))
 }
 
-# A history write codeagent attempted failed: say so in the server log, with
-# the exchange and the cause (shinychat's own failures notify the page and
-# warn the same way; these run where no page may be left to notify).
-.history_log_failure <- function(what, node_id = NULL, cause = NULL) {
+# A history write codeagent attempted failed. The server log always gets the
+# exchange and the cause. A page that is still open is told the way shinychat
+# tells it about its own failed writes (notify_error():
+# showNotification(type = "error", duration = NULL) with a fixed text, never
+# the cause -- which may name a path or, under a Data Shield, a protected
+# value) -- but only where shinychat does not already: a failed settle of an
+# open page is retried by shinychat's own queued settlement, which notifies
+# ("Could not settle conversation"), and a failed exchange that falls back to
+# throwing gets shinychat's stream notification. A closed page: the log
+# only. No retry.
+.history_log_failure <- function(what, node_id = NULL, cause = NULL, session = NULL,
+                                 notice = NULL) {
   warning(sprintf("[codeagent] history: %s%s%s", what,
                   if (length(node_id)) paste0(" (exchange ", node_id, ")") else "",
                   if (!is.null(cause)) paste0(": ", conditionMessage(cause)) else ""),
           call. = FALSE)
+  open <- !is.null(session) && !isTRUE(tryCatch(session$isClosed(), error = function(e) TRUE))
+  if (open && is.character(notice) && length(notice) == 1L)
+    tryCatch(shiny::showNotification(notice, type = "error", duration = NULL, session = session),
+             error = function(e) NULL)
   invisible(FALSE)
 }
 
@@ -355,7 +367,8 @@ NULL
     values$codeagent_history <- .HISTORY_VALUES_VERSION
     values$codeagent_session_id <- shiny::isolate(state$session_id)
     snap <- tryCatch(.genui_snapshot(settings, chat), error = function(e) {
-      .history_log_failure("the canvas is saved without its state", NULL, e)
+      .history_log_failure("the canvas is saved without its state", NULL, e, session = session,
+                           notice = "Could not save the canvas with the conversation")
       NULL
     })
     if (!is.null(snap)) values$codeagent_genui <- snap
