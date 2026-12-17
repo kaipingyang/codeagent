@@ -206,3 +206,59 @@ test_that("the threshold: codeagent_history_options(), then the R option, then 1
   expect_identical(.history_stale_after(opts), 30)
   expect_error(codeagent_history_options(withr::local_tempdir(), stale_after = -1), "stale_after")
 })
+
+# --- the hint for a last reply that did not finish -------------------------------
+
+test_that("the hint follows shinychat's refusal of a typed follow-up", {
+  mk <- function(status, checkpoint, input = TRUE) {
+    leaf <- list(status = status, checkpoint = checkpoint, input = if (input) "q")
+    rec <- list(active_leaf = "n2", nodes = list(n2 = leaf))
+    o <- new.env()
+    o$record <- rec
+    o$.__enclos_env__ <- new.env()
+    o$.__enclos_env__$private <- list(isolated = FALSE, restriction = NULL)
+    o
+  }
+  # .history_followup_denied() reads S7 slots; emulate them on plain lists
+  local_mocked_bindings(.history_active_leaf = function(record)
+    record$nodes[[record$active_leaf]])
+  expect_true(.history_followup_denied(mk("error", "invalid")))
+  expect_true(.history_followup_denied(mk("cancelled", "invalid")))
+  expect_false(.history_followup_denied(mk("error", "valid")))      # follow-ups allowed
+  expect_false(.history_followup_denied(mk("pending", "invalid")))  # a reply is running
+  expect_false(.history_followup_denied(mk("ok", "valid")))
+  expect_false(.history_followup_denied(mk("error", "invalid", input = FALSE)))
+  iso <- mk("error", "invalid"); iso$.__enclos_env__$private$isolated <- TRUE
+  expect_false(.history_followup_denied(iso))                       # shinychat's own notice
+  expect_false(.history_followup_denied(NULL))
+})
+
+test_that("the hint is sent on a change of the active conversation only", {
+  sent <- list()
+  fake_session <- list(sendCustomMessage = function(type, msg)
+    sent[[length(sent) + 1L]] <<- list(type, msg))
+  denied <- FALSE
+  local_mocked_bindings(.history_followup_denied = function(owner) denied)
+  rev <- shiny::reactiveVal(0L)
+  owner <- list(conversation_id = function() rev())
+  shiny::testServer(function(input, output, session) {
+    .history_watch_hint(fake_session, owner)
+  }, {
+    session$flushReact()
+    expect_identical(sent[[1]], list("ca_history_hint", list(show = FALSE)))
+    rev(1L); session$flushReact()
+    expect_length(sent, 1L)                      # unchanged: nothing sent
+    denied <<- TRUE; rev(2L); session$flushReact()
+    expect_identical(sent[[2]][[2]]$show, TRUE)
+    denied <<- FALSE; rev(3L); session$flushReact()
+    expect_identical(sent[[3]][[2]]$show, FALSE)
+  })
+})
+
+test_that("the hint box is in every chat UI, hidden by default", {
+  for (html in list(as.character(codeagent_chat_ui(history = TRUE)))) {
+    expect_match(html, 'id="ca_history_hint"', fixed = TRUE)
+    expect_match(html, "hidden", fixed = TRUE)
+  }
+  expect_match(as.character(.history_hint_ui()), .HISTORY_HINT, fixed = TRUE)
+})

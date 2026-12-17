@@ -584,6 +584,11 @@ html[data-glass-mode] .bslib-sidebar-layout.sidebar-right:not(.sidebar-collapsed
 .ca-tool-progress__time { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 
+/* History: the last reply did not finish (agent.js `ca_history_hint`) */
+.ca-history-hint { margin: 0 0 6px; padding: 4px 10px; text-align: left; font-size: 0.85rem;
+  color: var(--bs-secondary-color, #6c757d); border-top: 1px solid var(--bs-border-color, #dee2e6); }
+.ca-history-hint[hidden] { display: none; }
+
 /* --- Interaction card seat: above the composer (inst/www/interaction.js) -------- */
 .shiny-chat-layout { position: relative; }
 #ca_interaction_ui.ca-ia-overlay { position: absolute; z-index: 20; left: var(--ca-ia-left, 0);

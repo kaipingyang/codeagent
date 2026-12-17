@@ -722,7 +722,10 @@ the first user message (e.g. `"<study> | <first message>"`) is the user's words.
 Under a shield the title it returns passes the output gate; if the gate would
 change it, the title is the first user message.
 Without a shield, an `"auto"` title is written by the model from the first
-exchange as recorded. `codeagent_chat_ui(history = FALSE)` (the
+exchange as recorded. When the last reply did not finish (the R process
+died mid-reply), shinychat refuses a typed message there; codeagent shows
+"The last reply did not finish. Retry or edit your last message to continue."
+above the composer until Retry, Edit or New chat. `codeagent_chat_ui(history = FALSE)` (the
 default) never waits for a history owner; `codeagent_server()` without a
 shinychat history also releases a UI built with `history = TRUE`.
 

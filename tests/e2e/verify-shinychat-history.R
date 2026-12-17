@@ -29,6 +29,8 @@
 # reply was settled (the reply is shown, the conversation continues),
 # and a store that cannot be written is reported by a notification without its
 # cause.
+# With history (dsh) a reply interrupted by the dead process shows the hint
+# "The last reply did not finish..." above the composer until Retry.
 # With history (dsh) additionally: the reply is saved and restored on reload,
 # Edit makes a branch (sibling navigation), Stop is followed by Retry.
 
@@ -274,6 +276,11 @@ checkpoints_valid <- function(app) {
                function(n) identical(n$checkpoint, "valid"), logical(1L)))
   }, logical(1L)))
 }
+# codeagent's hint above the composer: the last reply did not finish, so a
+# typed message is refused (Retry / Edit continue).
+hint_shown <- function(b)
+  isTRUE(js(b, "(() => { const h = document.getElementById('ca_history_hint'); return !!h && !h.hidden && h.offsetParent !== null })()"))
+
 notifications <- function(b)
   js(b, "document.querySelectorAll('#shiny-notification-panel .shiny-notification').length")
 
@@ -351,10 +358,14 @@ check_crash_recovery <- function(b, app, layout, shield) {
            paste(layout, "interrupted reply opens as failed with Retry"), 60)
   assert(!grepl("can be viewed but not continued", js(b, "document.querySelector('shiny-chat-container')?.innerText || ''"),
                 fixed = TRUE), layout, ": the interrupted conversation opened read-only")
+  wait_for(b, "(() => { const h = document.getElementById('ca_history_hint'); return !!h && !h.hidden && h.offsetParent !== null && h.textContent.includes('did not finish') })()",
+           paste(layout, "hint: the last reply did not finish"), 30)
   before <- n_replies(b)
   assert(click(b, ".shiny-chat-retry-btn"), layout, ": Retry not clickable")
   wait_for(b, sprintf("(%s) > %d", REPLIES, before), paste(layout, "Retry answers the interrupted turn"), 90)
   wait_for(b, composer_ready, paste(layout, "composer after Retry"))
+  wait_for(b, "document.getElementById('ca_history_hint')?.hidden === true",
+           paste(layout, "hint hidden after Retry"), 30)
   send_and_wait(b, "continue after the crash", paste(layout, "conversation continues after the crash"))
 
   # (b) after the reply, before it was settled: killed, then the last
@@ -408,8 +419,12 @@ check_request_failure <- function(b, layout, shield) {
            " also showed a notification")
     if (shield) assert(!isTRUE(js(b, "document.body.innerHTML.includes('MOCKSECRET') || document.body.innerHTML.includes('partial file')")),
                        layout, ": raw error details under a Data Shield")
-    if (identical(layout, "dsh"))
+    if (identical(layout, "dsh")) {
       assert(isTRUE(js(b, "!!document.querySelector('.shiny-chat-retry-btn')")), layout, ": no Retry after ", what)
+      # a failed request keeps a valid checkpoint: typed follow-ups are
+      # accepted, so no hint
+      assert(!hint_shown(b), layout, ": the unfinished-reply hint after ", what)
+    }
     send_and_wait(b, "and now a normal message", paste(layout, "reply after", what))
   }
 }

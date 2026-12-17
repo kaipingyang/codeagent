@@ -325,3 +325,26 @@ test_that("a host title function is called as title_fn(recorded_turns)", {
   expect_identical(seen, rec)
   expect_identical(out, "T")
 })
+
+test_that("what the unfinished-reply hint relies on", {
+  # .history_followup_denied() mirrors shinychat's refusal of a typed
+  # follow-up; .history_watch_hint() re-checks on conversation_id(), which
+  # every navigation update invalidates.
+  skip_if_old_shinychat()
+  src <- function(f) paste(deparse(f), collapse = "\n")
+  o <- sc("HistoryOwnerV2")
+  expect_match(src(sc("hist_v2_node_denies_typed_followup")),
+               '!is.null(node@input) && identical(node@checkpoint, "invalid")', fixed = TRUE)
+  ca <- src(o$private_methods$continuation_allowed)
+  expect_match(ca, "private$isolated || !is.null(private$restriction)", fixed = TRUE)
+  expect_match(ca, 'identical(leaf@checkpoint, "valid")', fixed = TRUE)
+  expect_match(src(o$public_methods$on_user_input),
+               "if (!private$continuation_allowed())", fixed = TRUE)
+  expect_match(src(o$public_methods$conversation_id), "private$metadata_revision()", fixed = TRUE)
+  expect_match(src(o$private_methods$send_navigation_update), "invalidate_metadata()", fixed = TRUE)
+  for (m in c("reset_chat", "settle_response", "conclude_position", "stage_resubmit",
+              "restore", "navigate")) {
+    f <- o$private_methods[[m]] %||% o$public_methods[[m]]
+    expect_match(src(f), "private$send_navigation_update(", fixed = TRUE, info = m)
+  }
+})

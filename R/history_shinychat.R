@@ -341,6 +341,61 @@ NULL
   NULL
 }
 
+# --- A last reply that did not finish --------------------------------------
+#
+# shinychat refuses a typed message when the active exchange left no valid
+# checkpoint (a failed or stopped reply whose context could not be kept, or a
+# tail repaired as interrupted below): Retry and Edit still work, but the
+# composer only reports that the message could not be sent. codeagent shows a
+# persistent hint above the composer while that is the case. The rule is
+# shinychat's own (hist_v2_node_denies_typed_followup() and
+# continuation_allowed(), pinned in test-shinychat-contract.R); an
+# interrupted read-only view has shinychat's own notice instead.
+
+.HISTORY_HINT <- "The last reply did not finish. Retry or edit your last message to continue."
+
+# The hint's box; hidden until the server shows it (inst/www/agent.js).
+.history_hint_ui <- function()
+  htmltools::div(id = "ca_history_hint", class = "ca-history-hint", role = "status",
+                 hidden = NA, .HISTORY_HINT)
+
+# TRUE when shinychat would refuse a typed follow-up to the active exchange
+# because that exchange did not finish (failed or stopped, no valid checkpoint).
+# FALSE while a reply runs (pending) and for read-only views. Never errors.
+.history_followup_denied <- function(owner) {
+  isTRUE(tryCatch({
+    priv <- owner$.__enclos_env__$private
+    record <- owner$record
+    if (is.null(record) || isTRUE(priv$isolated) || !is.null(priv$restriction)) return(FALSE)
+    leaf <- .history_active_leaf(record)
+    !is.null(.history_slot(leaf, "input")) &&
+      identical(.history_slot(leaf, "checkpoint"), "invalid") &&
+      isTRUE(.history_slot(leaf, "status") %in% c("error", "cancelled"))
+  }, error = function(e) FALSE))
+}
+
+.history_active_leaf <- function(record) record@nodes[[record@active_leaf]]
+.history_slot <- function(x, name)
+  if (S7::S7_inherits(x)) S7::prop(x, name) else x[[name]]
+
+# Show or hide the hint whenever shinychat publishes a change to the active
+# conversation (its conversation_id() reactive is invalidated by every
+# navigation update: open, New chat, an exchange concluded, Retry, Edit,
+# branch switch). Sends only on a change.
+.history_watch_hint <- function(session, owner) {
+  shown <- new.env(parent = emptyenv())
+  shown$value <- NA
+  shiny::observe({
+    tryCatch(owner$conversation_id(), error = function(e) NULL)
+    denied <- shiny::isolate(.history_followup_denied(owner))
+    if (identical(denied, shown$value)) return(invisible(NULL))
+    shown$value <- denied
+    tryCatch(session$sendCustomMessage("ca_history_hint", list(show = denied)),
+             error = function(e) NULL)
+    invisible(NULL)
+  })
+}
+
 # --- Stale tails of conversations whose R process died ------------------------
 #
 # A conversation whose last exchange is still `pending` (the process died
@@ -529,6 +584,8 @@ NULL
     if (!is.null(snap)) values$codeagent_genui <- snap
     values
   })
+
+  .history_watch_hint(session, owner)
 
   owner$add_restore_callback(function(values) {
     conv <- tryCatch(shiny::isolate(owner$conversation_id()), error = function(e) NULL)

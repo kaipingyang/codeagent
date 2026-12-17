@@ -541,6 +541,7 @@ codeagent_app <- function(
     # Voice sits in the composer row (left of send), not under it.
     chat_args$footer <- htmltools::tagList(
       .tool_progress_ui(),
+      .history_hint_ui(),
       shiny::uiOutput("ca_interaction_ui"),
       .skill_picker_footer(skill_meta, voice = FALSE))
     # Messages and composer use the full width of the chat column (DSH caps it

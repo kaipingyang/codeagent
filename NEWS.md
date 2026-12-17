@@ -1,5 +1,13 @@
 # codeagent (development version)
 
+* With shinychat history, a conversation whose last reply did not finish
+  (no valid checkpoint: e.g. reopened after the R process died mid-reply)
+  shows "The last reply did not finish. Retry or edit your last message to
+  continue." above the composer -- shinychat refuses a typed message there
+  without saying why. The hint goes away on Retry, Edit, New chat or once
+  the exchange is valid again. A failed request keeps a valid checkpoint and
+  accepts typed follow-ups, so it shows no hint.
+
 * After a full compaction, the user turn kept verbatim (the current task)
   no longer carries the stale `<system-reminder>` it was sent with; the
   summary input still includes reminders, and the next turn gets a fresh one.

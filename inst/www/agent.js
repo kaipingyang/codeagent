@@ -347,6 +347,18 @@
   }
 
   // ---------------------------------------------------------------------------
+  // History: the last reply did not finish, so a typed message is refused
+  // (server: .history_watch_hint()). A persistent hint above the composer.
+  // ---------------------------------------------------------------------------
+  if (typeof Shiny !== "undefined" && Shiny.addCustomMessageHandler) {
+    Shiny.addCustomMessageHandler("ca_history_hint", function (msg) {
+      document.querySelectorAll("#ca_history_hint").forEach(function (el) {
+        el.hidden = !(msg && msg.show);
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Generative UI canvas: mark components whose data frame changed since they
   // were drawn (server-driven via `ca_genui_stale`, a list of instance ids).
   // ---------------------------------------------------------------------------
