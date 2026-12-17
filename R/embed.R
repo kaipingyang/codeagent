@@ -530,6 +530,7 @@ codeagent_server <- function(input, output, session, client, tools = list(),
   state <- shiny::reactiveValues(
     session_id      = tryCatch(.generate_uuid_v4(), error = function(e) "default"),
     initializing    = TRUE,       # deferred tool registration in progress -> gate input
+    history_ready   = NA,         # FALSE: shinychat history not decided yet -> gate input
     init_step       = "Loading tools & skills\u2026",
     iteration       = 0L,
     interrupt       = FALSE,

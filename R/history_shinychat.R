@@ -546,6 +546,8 @@ NULL
   # The first decision (restored or not) and every New chat: a fresh
   # conversation starts with fresh codeagent state and the greeting.
   settled <- function(restored) {
+    # the history owner announced itself (its first decision): the input may open
+    shiny::isolate(state$history_ready <- TRUE)
     if (isTRUE(restored)) return(invisible(NULL))
     live$conversation <- NULL
     tryCatch(.genui_reset(settings), error = function(e) NULL)
@@ -558,6 +560,7 @@ NULL
     invisible(NULL)
   }
 
+  shiny::isolate(state$history_ready <- FALSE)
   .shinychat_internal("enable_history")(
     "chat", chat, options = options, session = session,
     settled_hook = settled,

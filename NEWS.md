@@ -1,5 +1,12 @@
 # codeagent (development version)
 
+* The first message on a fresh page load is no longer silently stuck. The
+  composer used to become editable before codeagent's deferred setup and,
+  with shinychat history, before the history owner's first decision;
+  shinychat refuses a message sent then and keeps it in the composer, never
+  sending it later. The input now starts locked (agent.js) and opens only
+  when the setup is done and, with history, the owner has decided.
+
 * With shinychat history, a conversation whose last reply did not finish
   (no valid checkpoint: e.g. reopened after the R process died mid-reply)
   shows "The last reply did not finish. Retry or edit your last message to

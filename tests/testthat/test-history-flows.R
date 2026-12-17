@@ -516,3 +516,37 @@ test_that("a failed history write is reported in the server log with its cause",
     expect_identical(c(node$status, node$checkpoint), c("ok", "valid"))
   })
 })
+
+test_that("the input stays gated until the history owner made its first decision", {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  dir <- withr::local_tempdir()
+  client <- .flow_client("http://127.0.0.1:1/v1")
+  opts <- shinychat::history_options(restore_mode = "browser", title = NULL, scope = "u1",
+                                     store = shinychat::FileConversationStore$new(dir = dir))
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client, history = opts)
+  }, {
+    state <- session$userData$srv$state
+    session$flushReact()
+    # browser restore: the decision waits for the browser's stored id
+    expect_false(shiny::isolate(state$history_ready))
+    session$setInputs(chat_history_current_id = "")
+    session$flushReact()
+    expect_true(shiny::isolate(state$history_ready))
+  })
+  # no shinychat history: never gated by it
+  client2 <- .flow_client("http://127.0.0.1:1/v1")
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client2)
+  }, {
+    session$flushReact()
+    expect_true(is.na(shiny::isolate(session$userData$srv$state$history_ready)))
+  })
+})
+
+test_that("agent.js starts with the input locked until the server unlocks it", {
+  js <- paste(readLines(system.file("www", "agent.js", package = "codeagent")), collapse = "\n")
+  expect_match(js, "var caInputBusy = true;", fixed = TRUE)
+  expect_match(js, "MutationObserver", fixed = TRUE)
+  expect_match(js, "caInputBusy = !!(msg && msg.busy);", fixed = TRUE)
+})

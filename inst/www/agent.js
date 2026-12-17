@@ -294,18 +294,44 @@
   // via `ca_input_busy`). shinychat leaves the contenteditable editable during
   // streaming, so we gate it here to prevent overlapping sends.
   // ---------------------------------------------------------------------------
+  // The input starts locked: the page is shown before the server has run
+  // (deferred tool setup, shinychat's history decision), and a message sent
+  // in that window is refused by shinychat and stays in the composer for
+  // good. The server unlocks it with the first `ca_input_busy` busy = false.
+  // shinychat re-renders the editor, so the lock is re-applied when its
+  // contenteditable attribute changes while busy.
+  var caInputBusy = true;
+  function caApplyInputBusy() {
+    var container = document.querySelector("shiny-chat-container");
+    if (!container) return;
+    var ce = container.querySelector(".shiny-chat-composer [contenteditable]") ||
+      container.querySelector("[contenteditable]");
+    if (!ce) return;
+    var want = caInputBusy ? "false" : "true";
+    if (caInputBusy || ce.getAttribute("data-ca-locked") === "true") {
+      if (ce.getAttribute("contenteditable") !== want) ce.setAttribute("contenteditable", want);
+    }
+    if (caInputBusy) ce.setAttribute("data-ca-locked", "true");
+    else ce.removeAttribute("data-ca-locked");
+    container.toggleAttribute("data-ca-input-busy", caInputBusy);
+    var wrap = ce.closest("form") || ce.parentElement;
+    if (wrap) {
+      wrap.style.opacity = caInputBusy ? "0.55" : "";
+      wrap.style.pointerEvents = caInputBusy ? "none" : "";
+    }
+  }
+  if (typeof MutationObserver !== "undefined") {
+    new MutationObserver(function () {
+      if (caInputBusy) caApplyInputBusy();
+    }).observe(document.documentElement, {
+      subtree: true, childList: true, attributes: true,
+      attributeFilter: ["contenteditable"]
+    });
+  }
   if (typeof Shiny !== "undefined" && Shiny.addCustomMessageHandler) {
     Shiny.addCustomMessageHandler("ca_input_busy", function (msg) {
-      var busy = !!(msg && msg.busy);
-      var container = document.querySelector("shiny-chat-container");
-      if (!container) return;
-      var ce = container.querySelector("[contenteditable]");
-      if (ce) ce.setAttribute("contenteditable", busy ? "false" : "true");
-      var wrap = ce ? (ce.closest("form") || ce.parentElement) : null;
-      if (wrap) {
-        wrap.style.opacity = busy ? "0.55" : "";
-        wrap.style.pointerEvents = busy ? "none" : "";
-      }
+      caInputBusy = !!(msg && msg.busy);
+      caApplyInputBusy();
     });
   }
 

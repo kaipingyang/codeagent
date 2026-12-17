@@ -508,13 +508,17 @@ server_chat <- function(input, output, session, chat, settings,
     start_turn(user_contents)
   })
 
-  # Disable the chat input while streaming OR while a local command (e.g.
-  # /compact) is in progress. Reacts to the ExtendedTask status + state$busy and
+  # Disable the chat input while streaming, while a local command (e.g.
+  # /compact) is in progress, during the deferred initialization, and -- with
+  # shinychat history -- until the history owner made its initial decision
+  # (before that shinychat refuses a submission and keeps it in the composer,
+  # it is never sent later). Reacts to the ExtendedTask status + state$busy and
   # tells the client to gate the input (see agent.js `ca_input_busy`). This
   # eliminates overlapping sends (belt-and-suspenders over the server guards).
   shiny::observe({
     busy <- identical(tryCatch(stream_task$status(), error = function(e) ""),
-                      "running") || isTRUE(state$busy) || isTRUE(state$initializing)
+                      "running") || isTRUE(state$busy) || isTRUE(state$initializing) ||
+      isFALSE(state$history_ready)
     session$sendCustomMessage("ca_input_busy", list(busy = busy))
     # the turn is over: no tool is running any more (see codeagent_progress())
     if (!busy) .progress_clear(session)
