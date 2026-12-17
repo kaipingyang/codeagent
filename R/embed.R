@@ -107,7 +107,9 @@ codeagent_canvas_ui <- function(canvas = canvas_options()) {
 #'
 #' Registers codeagent's static resource path and returns its `<head>` assets
 #' (input busy state, tool-card styles, syntax highlighting). Include once in
-#' the host UI.
+#' the host UI, together with a [codeagent_server()] call in the server: the
+#' assets keep the chat's message box locked until that server reports it
+#' ready, so without it the box stays locked.
 #'
 #' @return A `tags$head()` tag.
 #' @export

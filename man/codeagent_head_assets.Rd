@@ -12,5 +12,7 @@ A \code{tags$head()} tag.
 \description{
 Registers codeagent's static resource path and returns its \verb{<head>} assets
 (input busy state, tool-card styles, syntax highlighting). Include once in
-the host UI.
+the host UI, together with a \code{\link[=codeagent_server]{codeagent_server()}} call in the server: the
+assets keep the chat's message box locked until that server reports it
+ready, so without it the box stays locked.
 }

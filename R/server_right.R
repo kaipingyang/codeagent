@@ -133,7 +133,8 @@ server_right <- function(input, output, session, cwd, state,
   # Close the open file -> clear the viewer and return to the Files tree.
   shiny::observeEvent(input$ca_close_file, {
     current_file(NULL)
-    bslib::nav_select("main_tab", "files", session = session)
+    # With on_file (a workspace) there is no fixed main_tab to return to.
+    if (is.null(on_file)) bslib::nav_select("main_tab", "files", session = session)
   }, ignoreInit = TRUE)
 
   # Session transition (new / delete / restore) -> clear any open file so a

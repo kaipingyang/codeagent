@@ -677,7 +677,7 @@ session core.
 ui <- bslib::page_sidebar(
   sidebar = bslib::sidebar(width = 420, codeagent_chat_ui(greeting = "Hi! Ask me ...")),   # the chat fills the sidebar
   codeagent_canvas_ui(),                     # optional: only with `canvas =`
-  codeagent_head_assets()
+  codeagent_head_assets()                    # needs codeagent_server(): it keeps the message box locked until ready
 )
 server <- function(input, output, session) {
   client <- codeagent_client(

@@ -1,5 +1,11 @@
 # codeagent (development version)
 
+* The `dsh` layout no longer logs "There is no tabsetPanel ... with id equal to
+  'main_tab'" in the browser console when the canvas is not available (e.g.
+  `tools =` without `genui`): it has no fixed tabset, so the canvas kind is
+  dropped from its workspace instead. Closing a file there no longer selects
+  the absent tab either.
+
 * The first message on a fresh page load is no longer silently stuck. The
   composer used to become editable before codeagent's deferred setup and,
   with shinychat history, before the history owner's first decision;

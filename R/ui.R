@@ -684,9 +684,14 @@ codeagent_app <- function(
     session$onFlushed(function() {
       genui_on <- core$ready()
       if (isTRUE(genui_ui) && !isTRUE(genui_on)) {
-        tryCatch(bslib::nav_hide("main_tab", "canvas", session = session),
-                 error = function(e) NULL)
-        if (!is.null(ws)) .ws_drop_kind(ws, "canvas")
+        # A workspace (dsh) has no fixed main_tab: drop its canvas kind
+        # instead, or the browser logs "There is no tabsetPanel ...".
+        if (is.null(ws)) {
+          tryCatch(bslib::nav_hide("main_tab", "canvas", session = session),
+                   error = function(e) NULL)
+        } else {
+          .ws_drop_kind(ws, "canvas")
+        }
       }
     }, once = TRUE)
 
