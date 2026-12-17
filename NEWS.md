@@ -19,6 +19,10 @@
 * The StopFailure hook's context keeps `input` (the turn input as sent, now
   a list with the reminder block) and adds `input_text`, the user's own text.
 
+* Under a Data Shield, the title a host history title function returns
+  passes the output gate before shinychat stores or shows it; if the gate
+  would change or withhold anything, the title is the first user message.
+
 * With a Data Shield, a host history title function is kept (only
   `title = "auto"` is turned off) and, with or without a shield, receives
   the recorded turns without the injected reminder blocks.

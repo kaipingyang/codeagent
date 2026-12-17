@@ -719,6 +719,8 @@ shown ungated) and the title is the first user message; a host title
 `function(recorded_turns)` is kept with or without a shield and receives the
 turns without the injected `<system-reminder>` blocks, so a title built from
 the first user message (e.g. `"<study> | <first message>"`) is the user's words.
+Under a shield the title it returns passes the output gate; if the gate would
+change it, the title is the first user message.
 Without a shield, an `"auto"` title is written by the model from the first
 exchange as recorded. `codeagent_chat_ui(history = FALSE)` (the
 default) never waits for a history owner; `codeagent_server()` without a

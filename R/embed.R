@@ -227,7 +227,9 @@ codeagent_mode_ui <- function(modes = c("Ask before changes" = "default",
 #'   and the title is the first user message. A host title
 #'   `function(recorded_turns)` is kept, with or without a shield; it receives
 #'   the turns without the injected `<system-reminder>` blocks, so the user
-#'   turns carry only the user's words. Without a shield, an `"auto"` title is
+#'   turns carry only the user's words. Under a shield the title it returns
+#'   passes the output gate; if the gate would change it, the title is the
+#'   first user message. Without a shield, an `"auto"` title is
 #'   written by the model from the first exchange as recorded,
 #'   `<system-reminder>` included. A chat UI
 #'   built with `history = TRUE` is released when `history` is not a

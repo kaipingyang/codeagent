@@ -65,7 +65,9 @@ the canvas are saved with each exchange. With a Data Shield,
 and the title is the first user message. A host title
 \verb{function(recorded_turns)} is kept, with or without a shield; it receives
 the turns without the injected \verb{<system-reminder>} blocks, so the user
-turns carry only the user's words. Without a shield, an \code{"auto"} title is
+turns carry only the user's words. Under a shield the title it returns
+passes the output gate; if the gate would change it, the title is the
+first user message. Without a shield, an \code{"auto"} title is
 written by the model from the first exchange as recorded,
 \verb{<system-reminder>} included. A chat UI
 built with \code{history = TRUE} is released when \code{history} is not a

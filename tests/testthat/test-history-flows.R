@@ -259,6 +259,67 @@ test_that("a shield keeps a host title function, given turns without reminders",
   })
 })
 
+# A host title under a shield: the title it returns passes the output gate.
+.flow_title_run <- function(title_fn, question = "how is the patient?") {
+  home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
+  web <- .sse_model("Patient SUBJECT003 is fine.")
+  dir <- withr::local_tempdir()
+  client <- .flow_client(web$url("/v1"), shield = .flow_shield("redact"))
+  opts <- shinychat::history_options(restore_mode = "none", scope = "u1", title = title_fn,
+                                     store = shinychat::FileConversationStore$new(dir = dir))
+  out <- list()
+  shiny::testServer(function(input, output, session) {
+    session$userData$srv <- codeagent_server(input, output, session, client, history = opts)
+  }, {
+    session$flushReact()
+    owner <- .history_owner(session)
+    .flow_send(session, owner, question)
+    for (i in 1:50) { later::run_now(0.02); session$flushReact() }
+    # the conversation list the browser is sent
+    out$listed <- as.character(jsonlite::toJSON(
+      owner$.__enclos_env__$private$list_records(), auto_unbox = TRUE))
+  })
+  f <- list.files(dir, pattern = "^record\\.json$", recursive = TRUE, full.names = TRUE)
+  out$stored <- vapply(f, function(x) as.character(
+    jsonlite::fromJSON(x, simplifyVector = FALSE)$title %||% ""), "", USE.NAMES = FALSE)
+  out$title <- out$stored[[1]]
+  out
+}
+
+test_that("a shield: a host title with a protected value falls back to the first user message", {
+  out <- .flow_title_run(function(turns) {
+    reply <- ellmer::contents_replay(turns[[length(turns)]])@text
+    paste("About", regmatches(reply, regexpr("SUBJECT[0-9]+", reply)))
+  })
+  expect_identical(out$title, "how is the patient?")
+  expect_false(any(grepl("SUBJECT003", c(out$title, out$stored, out$listed), fixed = TRUE)))
+  expect_true("how is the patient?" %in% out$stored)
+  expect_match(out$listed, "how is the patient?", fixed = TRUE)
+})
+
+test_that("a shield: a LiveTFLAI-style host title passes unchanged", {
+  out <- .flow_title_run(function(turns)
+    paste("STUDY01 |", ellmer::contents_replay(turns[[1]])@text))
+  expect_identical(out$title, "STUDY01 | how is the patient?")
+  expect_true("STUDY01 | how is the patient?" %in% out$stored)
+})
+
+test_that("a shield: a failing host title function is handled as shinychat does", {
+  expect_warning(out <- .flow_title_run(function(turns) stop("no title")),
+                 "Title generation failed")
+  expect_false(any(grepl("no title", c(out$title, out$stored), fixed = TRUE)))
+})
+
+test_that(".history_title_fn leaves titles alone without a shield", {
+  fn <- .history_title_fn(function(turns) "About SUBJECT003")
+  expect_identical(fn(list(ellmer::contents_record(ellmer::Turn("user", "q")))),
+                   "About SUBJECT003")
+  long <- paste(rep("word", 30), collapse = " ")
+  fb <- .history_fallback_title(list(ellmer::contents_record(ellmer::Turn("user", long))))
+  expect_identical(nchar(fb), 50L)
+  expect_match(fb, "\\.\\.\\.$")
+})
+
 test_that("a shield turns an automatic title off", {
   home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
   client <- .flow_client("http://127.0.0.1:1/v1", shield = .flow_shield("redact"))

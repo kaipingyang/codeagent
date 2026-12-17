@@ -309,9 +309,36 @@ NULL
 
 # A host title function, called with recorded turns from which codeagent's
 # injected reminder context is removed (.unremind_recorded_turns()).
-.history_title_fn <- function(fn) {
-  force(fn)
-  function(recorded_turns) fn(.unremind_recorded_turns(recorded_turns))
+# Under a Data Shield the title it returns is a string shown and stored without
+# the reply's output gate, so it passes that gate here: if the gate would change
+# or withhold anything, the title is the first user message (the user's own
+# words, as the model received them), shortened like shinychat's own fallback.
+# An error in `fn` is left to shinychat (it warns and keeps no title).
+.history_title_fn <- function(fn, settings = list(), chat = NULL) {
+  force(fn); force(settings); force(chat)
+  function(recorded_turns) {
+    turns <- .unremind_recorded_turns(recorded_turns)
+    title <- fn(turns)
+    if (is.null(.input_gate_shield(settings, chat)) || is.null(title)) return(title)
+    text <- paste(as.character(title), collapse = " ")
+    gated <- .output_gate_guarded(text, settings, chat)
+    if (identical(gated$action, "pass") && identical(gated$text, text)) return(title)
+    .history_fallback_title(turns)
+  }
+}
+
+# The first user message of recorded turns, shortened to shinychat's fallback
+# title length (50 characters, "..." when cut). NULL when there is none.
+.HISTORY_TITLE_MAX <- 50L
+.history_fallback_title <- function(recorded_turns) {
+  for (r in recorded_turns %||% list()) {
+    turn <- tryCatch(ellmer::contents_replay(r), error = function(e) NULL)
+    text <- trimws(.user_turn_text(turn))
+    if (!nzchar(text)) next
+    if (nchar(text) <= .HISTORY_TITLE_MAX) return(text)
+    return(paste0(substr(text, 1L, .HISTORY_TITLE_MAX - 3L), "..."))
+  }
+  NULL
 }
 
 # --- Stale tails of conversations whose R process died ------------------------
@@ -427,10 +454,11 @@ NULL
   # message). A host function(recorded_turns) is host code and is kept, with
   # or without a shield; it receives the turns without codeagent's injected
   # <system-reminder> context, so a title built from the first user message is
-  # the user's words.
+  # the user's words. Under a shield its title passes the output gate
+  # (.history_title_fn()).
   if (!is.null(.input_gate_shield(settings, chat)) && identical(options$title, "auto"))
     options["title"] <- list(NULL)
-  if (is.function(options$title)) options$title <- .history_title_fn(options$title)
+  if (is.function(options$title)) options$title <- .history_title_fn(options$title, settings, chat)
 
   # The system prompt codeagent runs with. shinychat writes the prompt it
   # recorded back onto the Chat on open, Edit, Retry and branch switch (it may
