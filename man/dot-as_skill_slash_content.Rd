@@ -7,7 +7,8 @@
 .as_skill_slash_content(input, parsed, redact_user_text = FALSE)
 }
 \arguments{
-\item{input}{Character input or a list whose first element is text.}
+\item{input}{Character input or a list of turn contents whose first
+character element is the skill prompt.}
 
 \item{parsed}{Parsed slash-command metadata.}
 

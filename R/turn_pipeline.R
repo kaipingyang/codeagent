@@ -10,21 +10,54 @@ NULL
 # ---------------------------------------------------------------------------
 # .inject_reminder_to_input
 # ---------------------------------------------------------------------------
-# Append a <system-reminder> block to the text portion of `input`.
+# Add a <system-reminder> to `input` as its own ellmer::ContentText block, next
+# to the user's text (after it by default, before it with `before = TRUE`); the
+# user's text itself is never changed. See .reminder_content() (R/prompts.R).
 # `input` can be:
 #   - character scalar (CLI / ink)
 #   - list (Shiny: text element + Content attachments)
-# Returns the same type as input, with the reminder appended to the text part.
+# Returns a list of turn contents (one per argument to `chat$chat()` /
+# `chat$stream_async()`), or `input` unchanged when there is no reminder.
 .inject_reminder_to_input <- function(input, reminder, before = FALSE) {
-  if (!nzchar(reminder %||% "")) return(input)
-  join <- function(text) if (isTRUE(before)) paste0(reminder, "\n\n", text) else paste0(text, "\n\n", reminder)
-  if (is.character(input)) return(join(input))
-  # list input: first element is the text string, rest are Content attachments
-  if (is.list(input) && length(input) > 0L && is.character(input[[1L]])) {
-    input[[1L]] <- join(input[[1L]])
-    return(input)
+  if (!nzchar(paste(reminder %||% "", collapse = ""))) return(input)
+  block <- .reminder_content(paste(reminder, collapse = "\n"))
+  if (is.character(input)) {
+    text <- paste(input, collapse = "\n")
+    if (!nzchar(text)) return(list(block))
+    return(if (isTRUE(before)) list(block, text) else list(text, block))
   }
-  input
+  if (S7::S7_inherits(input, ellmer::Content)) input <- list(input)
+  if (!is.list(input)) return(input)
+  # an empty text element would become its own "[empty string]" part (shinychat
+  # itself leaves an empty text out; a caller's list may still carry one)
+  input <- Filter(function(x) !(is.character(x) && !any(nzchar(x))), input)
+  # the user's text: the first character element or (non-reminder) ContentText
+  is_text <- vapply(input, function(x)
+    (is.character(x) && length(x) == 1L) ||
+      (S7::S7_inherits(x, ellmer::ContentText) && !.is_reminder_content(x)),
+    logical(1))
+  at <- which(is_text)[1L]
+  # no text (attachments only): the block goes first (`before`) or last
+  if (is.na(at)) at <- if (isTRUE(before)) 0L else length(input)
+  else if (isTRUE(before)) at <- at - 1L
+  append(input, list(block), after = at)
+}
+
+# The positional arguments for `chat$chat()` / `chat$stream_async()`: a list of
+# turn contents is spread across the dots, anything else is one argument.
+.turn_input_args <- function(input) if (is.list(input)) input else list(input)
+
+# Send `input` (a string or a list of turn contents) with `chat$chat()`.
+.chat_send <- function(chat, input) do.call(chat$chat, .turn_input_args(input))
+
+# The user's own text in turn input (before or after reminder injection): the
+# first text element, without harness context. "" when there is none.
+.turn_input_user_text <- function(input) {
+  if (is.list(input)) input <- Filter(function(x) !.is_reminder_content(x), input)
+  if (is.list(input) && length(input) &&
+      S7::S7_inherits(input[[1L]], ellmer::ContentText))
+    return(.strip_system_reminder(input[[1L]]@text))
+  .strip_system_reminder(.user_input_text(input))
 }
 
 # The user message with the system-reminder and a host's context. By default
@@ -64,7 +97,8 @@ NULL
 #'   system-reminder, as [agent_loop()] does.
 #' @param context_first Logical. Put `additional_context` and the reminder
 #'   before the user's text (see `.inject_turn_context()`).
-#' @return `input` with system-reminder injected (same type as input).
+#' @return The turn contents: `input` with the system-reminder added as its
+#'   own content block (a list, see `.inject_reminder_to_input()`).
 #' @keywords internal
 .turn_setup <- function(client, input, iteration = 1L, cwd = NULL,
                          compaction_ctrl = NULL, resource_state = NULL,
@@ -121,9 +155,9 @@ NULL
 .run_user_prompt_submit <- function(settings, input) {
   hooks <- tryCatch(settings$hooks_registry, error = function(e) NULL)
   if (is.null(hooks)) return(list(action = "allow", additional_context = NULL))
-  # the REPL hands codeagent_stream_async() input that already carries a
-  # system-reminder; hooks see only what the user typed
-  text <- .strip_system_reminder(.user_input_text(input))
+  # hooks see only what the user typed, never injected harness context (a
+  # caller may hand codeagent_stream_async() input that already carries it)
+  text <- .turn_input_user_text(input)
   tryCatch(hooks$run_user_prompt_submit(text),
            error = function(e) list(action = "allow", additional_context = NULL))
 }

@@ -267,8 +267,10 @@ test_that("codeagent_stream_async expands multimodal input into ellmer content d
   result <- .pump(codeagent_stream_async(chat, list("describe this", image)))
 
   expect_equal(result$stop_reason, "completed")
-  expect_match(seen[[1L]], "^describe this")
-  expect_true(S7::S7_inherits(seen[[2L]], ellmer::ContentImage))
+  expect_identical(seen[[1L]], "describe this")
+  # the system-reminder is its own block right after the text
+  expect_true(codeagent:::.is_reminder_content(seen[[2L]]))
+  expect_true(S7::S7_inherits(seen[[3L]], ellmer::ContentImage))
   expect_identical(seen$stream, "content")
 })
 

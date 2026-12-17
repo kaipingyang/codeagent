@@ -1,5 +1,24 @@
 # codeagent (development version)
 
+* The per-turn `<system-reminder>` (and context a UserPromptSubmit hook or
+  `on_user_prompt` adds) is now its own `ellmer::ContentText` block in the
+  user turn, after the user's text (before it with `context_first = TRUE`),
+  instead of being pasted onto that text. The model gets the same text, as
+  two text parts of one user message; turns keep the user's words apart, so
+  titles, the session list, replay, `/export` and stopped-turn handling read
+  them without stripping. Skill prompts become a `ContentSlashCommand`
+  without the reminder in it. Sessions and history written before keep the
+  joined form and are still stripped. The REPL's streaming path no longer
+  adds the reminder twice, and its non-streaming path scans only the user's
+  text with the Data Shield input gate.
+
+* The StopFailure hook's context keeps `input` (the turn input as sent, now
+  a list with the reminder block) and adds `input_text`, the user's own text.
+
+* With a Data Shield, a host history title function is kept (only
+  `title = "auto"` is turned off) and, with or without a shield, receives
+  the recorded turns without the injected reminder blocks.
+
 * shinychat is pinned to `eaed094`, the head of the open upstream PR
   posit-dev/shinychat#503 (fixes #496: history compares turns through
   `serializeJSON()`, and a tool call that threw is stored as messages). Re-pin
@@ -66,7 +85,7 @@
   and branch switch codeagent's current system prompt replaces the recorded
   one, and opening another conversation resets the per-conversation state.
   Records from earlier codeagent history continue from the session log when
-  opened. With a Data Shield, `title = "auto"` and title functions are off.
+  opened. With a Data Shield, `title = "auto"` is off (see above for title functions).
   Tool results are recorded as plain JSON (shinychat's history cannot write
   a classed display or a tag). Typeahead slash commands are exchanges too.
   The internals used are pinned by `tests/testthat/test-shinychat-contract.R`;

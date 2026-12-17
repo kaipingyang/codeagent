@@ -224,6 +224,7 @@ generate_wear_report <- function(client,
 
   for (turn in turns) {
     role     <- tryCatch(turn@role, error = function(e) "unknown")
+    turn     <- .unremind_turn(turn)   # the user's words, not harness context
     contents <- tryCatch(turn@contents, error = function(e) list())
     for (ct in contents) {
       cls <- class(ct)[1L]

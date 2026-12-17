@@ -331,6 +331,18 @@ test_that("a stopped turn loses its system-reminder so shinychat can continue fr
   expect_false(isTRUE(.history_unremind_stopped_turn(chat)))   # nothing left to remove
 })
 
+test_that("a stopped turn loses its system-reminder block (current form)", {
+  chat <- ellmer::chat_anthropic(model = "claude-sonnet-4-6")
+  chat$set_turns(list(
+    ellmer::Turn("user", list(ellmer::ContentText("go"),
+                              ellmer::ContentText("<system-reminder>ctx</system-reminder>"))),
+    ellmer::Turn("assistant", "partial")))
+  expect_true(.history_unremind_stopped_turn(chat))
+  expect_identical(chat$get_turns()[[1]]@text, "go")
+  expect_length(chat$get_turns()[[1]]@contents, 1L)
+  expect_false(isTRUE(.history_unremind_stopped_turn(chat)))
+})
+
 test_that("a Data Shield turns an automatic model title off", {
   home <- withr::local_tempdir(); withr::local_envvar(CODEAGENT_HOME = home)
   sh <- DataShield$new(strategies = list(shield_egress()))

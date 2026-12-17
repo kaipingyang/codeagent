@@ -359,6 +359,87 @@ NULL
   trimws(out)
 }
 
+# --- The reminder as its own content block -----------------------------------
+#
+# The reminder (and a host's additional_context, which rides with it) is sent
+# as a separate ellmer::ContentText in the same user turn, after the user's own
+# text: the model sees the same text as two parts of one user message, and
+# every consumer of turns (titles, replay, exports, a host's title function)
+# can tell the user's words from harness context by structure -- a ContentText
+# whose text starts with `<system-reminder>`. ContentText has no slot for a
+# marker that survives contents_record()/contents_replay() (only @text is
+# recorded), so the text prefix is the marker. Turns written before this was a
+# separate block carry the reminder concatenated to the user's text; the
+# helpers below handle that form too (.strip_system_reminder()).
+
+.SYSTEM_REMINDER_OPEN <- "<system-reminder>"
+
+# The content block for a reminder string.
+.reminder_content <- function(reminder) ellmer::ContentText(reminder)
+
+# TRUE for a content block that is injected harness context: a ContentText
+# (not a slash command, whose text is a skill prompt) whose WHOLE text is
+# <system-reminder>...</system-reminder> -- one block or several in a row, as
+# a reminder followed by a host's context is. A user's text that merely starts
+# with the tag is not one. Never errors.
+.is_reminder_text <- function(text) {
+  grepl("(?s)^\\s*<system-reminder>.*</system-reminder>\\s*$", text, perl = TRUE) &&
+    !nzchar(.strip_system_reminder(text))   # nothing outside the blocks
+}
+
+.is_reminder_content <- function(x) {
+  isTRUE(tryCatch(
+    S7::S7_inherits(x, ellmer::ContentText) &&
+      !inherits(x, "shinychat::ContentSlashCommand") &&
+      .is_reminder_text(paste(x@text, collapse = "")),
+    error = function(e) FALSE))
+}
+
+# A user turn without its harness context: reminder blocks removed, and an
+# older turn's concatenated reminder stripped from its text blocks. Other
+# roles and non-text content are returned unchanged. For presentation (titles,
+# replay, exports): not set back on a Chat the model continues from, since the
+# model saw the reminder. One exception: .history_unremind_stopped_turn() sets
+# the stopped turn back on the Chat -- the reply that reminder framed was
+# stopped, and shinychat continues such an exchange only when the last user
+# turn is exactly what the user typed; the next turn gets a fresh reminder.
+.unremind_turn <- function(turn) {
+  if (!identical(tryCatch(turn@role, error = function(e) ""), "user")) return(turn)
+  contents <- tryCatch(turn@contents, error = function(e) NULL)
+  if (!length(contents)) return(turn)
+  keep <- !vapply(contents, .is_reminder_content, logical(1))
+  contents <- lapply(contents[keep], function(x) {
+    if (!S7::S7_inherits(x, ellmer::ContentText) ||
+        !grepl(.SYSTEM_REMINDER_OPEN, x@text, fixed = TRUE)) return(x)
+    tryCatch({ x@text <- .strip_system_reminder(x@text); x }, error = function(e) x)
+  })
+  tryCatch({ turn@contents <- contents; turn }, error = function(e) turn)
+}
+
+# The user's own text in a user turn (new block form or old concatenated form):
+# its text blocks without harness context, joined by newlines. "" for a turn
+# of another role or without text. Never errors.
+.user_turn_text <- function(turn) {
+  if (!identical(tryCatch(turn@role, error = function(e) ""), "user")) return("")
+  contents <- tryCatch(.unremind_turn(turn)@contents, error = function(e) list())
+  parts <- vapply(contents, function(x) {
+    if (!S7::S7_inherits(x, ellmer::ContentText)) return("")
+    paste(as.character(x@text %||% ""), collapse = "")
+  }, character(1))
+  paste(parts[nzchar(parts)], collapse = "\n")
+}
+
+# The same for recorded turns (contents_record() form, as shinychat hands a
+# history title function): replay, remove harness context, record again. A
+# record that cannot be replayed is returned unchanged.
+.unremind_recorded_turns <- function(recorded) {
+  lapply(recorded %||% list(), function(r) {
+    turn <- tryCatch(ellmer::contents_replay(r), error = function(e) NULL)
+    if (is.null(turn)) return(r)
+    tryCatch(ellmer::contents_record(.unremind_turn(turn)), error = function(e) r)
+  })
+}
+
 # A reminder followed by UserPromptSubmit additional_context. The context is
 # model context like the reminder (Claude Code adds a hook's additionalContext
 # for the model, not as the user's words), so it goes in its own

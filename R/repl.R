@@ -608,6 +608,7 @@ codeagent_console <- function(client, stream = TRUE, prompt_str = "\u203a ",
         )
         for (turn in turns) {
           role <- tryCatch(turn@role, error = function(e) "unknown")
+          turn <- .unremind_turn(turn)   # the user's words, not harness context
           for (ct in tryCatch(turn@contents, error = function(e) list())) {
             txt <- tryCatch(ct@text, error = function(e) NULL)
             if (!is.null(txt) && nzchar(txt))
@@ -673,11 +674,9 @@ codeagent_console <- function(client, stream = TRUE, prompt_str = "\u203a ",
       }
     }
 
-    # 1+2. Compaction + resource management + system-reminder injection
-    actual_input <- .turn_setup(client, user_input, iteration, cwd,
-                                compaction_ctrl, resource_state, session_id = session_id)
-
-    # 3. Stream / send (with full error recovery: PTL/rate-limit/network/auth)
+    # 3. Stream / send (with full error recovery: PTL/rate-limit/network/auth).
+    # The streaming path hands codeagent_stream() the user's text: it runs the
+    # input gate, compaction and system-reminder injection itself (.turn_setup).
     if (isTRUE(stream)) {
       # Animated spinner while waiting for the first token from the model.
       # .make_cli_spinner() returns NULL on non-TTY (pipe/redirect), so the
@@ -685,7 +684,7 @@ codeagent_console <- function(client, stream = TRUE, prompt_str = "\u203a ",
       sp <- .make_cli_spinner()
 
       result <- codeagent_stream(
-        client, actual_input,
+        client, user_input,
         on_tick     = if (!is.null(sp)) sp$tick else NULL,
         on_delta    = function(txt) {
           if (!is.null(sp)) sp$clear()
@@ -728,22 +727,26 @@ codeagent_console <- function(client, stream = TRUE, prompt_str = "\u203a ",
       # Non-streaming: spinner while waiting for the response.
       # Input gate (edge 1): scan the user text before sending (kiro round-2 #2;
       # the non-streaming REPL path called chat$chat directly with no gate).
-      .ig <- .input_gate_guarded(actual_input, client$settings, client$chat)
+      # It scans the user's text only, before the reminder is added.
+      .ig <- .input_gate_guarded(user_input, client$settings, client$chat)
       if (identical(.ig$action, "block")) {
         cat(.ig$text %||% "[Blocked by Data Shield input gate]", "\n")
         next
       }
-      actual_input <- .ig$input %||% actual_input
+      user_input <- .ig$input %||% user_input
+      # Compaction + resource management + system-reminder injection
+      actual_input <- .turn_setup(client, user_input, iteration, cwd,
+                                  compaction_ctrl, resource_state, session_id = session_id)
       resp <- NULL
       tryCatch({
         sp <- cli::cli_progress_step("Thinking...", spinner = TRUE)
-        resp <- tryCatch(client$chat$chat(actual_input),
+        resp <- tryCatch(.chat_send(client$chat, actual_input),
                          error = function(e)
                            .handle_agent_error(e, client$chat, actual_input,
                                                compaction_ctrl, hooks = repl_hooks))
         cli::cli_progress_done(id = sp)
       }, error = function(e)
-        resp <<- tryCatch(client$chat$chat(actual_input),
+        resp <<- tryCatch(.chat_send(client$chat, actual_input),
                           error = function(e2)
                             .handle_agent_error(e2, client$chat, actual_input,
                                                 compaction_ctrl, hooks = repl_hooks)))

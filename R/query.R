@@ -641,10 +641,9 @@ agent_loop <- function(user_input,
   #     UserPromptSubmit additional_context is appended here too (append-only).
   reminder <- .build_system_reminder(settings, iteration, cwd, query = user_input)
   reminder <- .append_prompt_context(reminder, ups_context)
-  actual_input <- if (nzchar(reminder))
-    paste0(user_input, "\n\n", reminder)
-  else
-    user_input
+  #     The reminder is its own content block after the user's text (see
+  #     .inject_reminder_to_input()), so the turn keeps the user's words apart.
+  actual_input <- .inject_reminder_to_input(user_input, reminder)
 
   # 2. Budget check (token ratio/diminishing-returns + optional USD hard cap)
   current_tokens <- estimate_tokens(chat)
@@ -689,7 +688,7 @@ agent_loop <- function(user_input,
 
   # 5. Send (with system-reminder injected into actual_input)
   response <- tryCatch({
-    chat$chat(actual_input)
+    .chat_send(chat, actual_input)
   }, error = function(e) {
     .handle_agent_error(e, chat, actual_input, compaction_ctrl, hooks = hooks)
   })
@@ -1028,7 +1027,7 @@ agent_loop <- function(user_input,
 }
 
 .retry_pending_request <- function(chat, pending_turn, fallback_input) {
-  if (is.null(pending_turn)) return(chat$chat(fallback_input))
+  if (is.null(pending_turn)) return(.chat_send(chat, fallback_input))
 
   private <- tryCatch(environment(chat$chat)$private,
                       error = function(e) NULL)
@@ -1042,7 +1041,7 @@ agent_loop <- function(user_input,
       )
     }
     contents <- tryCatch(pending_turn@contents, error = function(e) NULL)
-    if (is.null(contents)) return(chat$chat(fallback_input))
+    if (is.null(contents)) return(.chat_send(chat, fallback_input))
     return(do.call(chat$chat, contents))
   }
 
@@ -1068,7 +1067,8 @@ agent_loop <- function(user_input,
   # can `return(.fail(...))` inline.
   .fail <- function(txt, detail = clean) {
     if (!is.null(hooks)) {
-      tryCatch(hooks$run_stop_failure(detail, list(input = input)),
+      tryCatch(hooks$run_stop_failure(detail, list(input = input,
+                                         input_text = .turn_input_user_text(input))),
                error = function(e2) NULL)
       tryCatch(hooks$run_notification(txt, "error", list()),
                error = function(e2) NULL)
@@ -1098,7 +1098,7 @@ agent_loop <- function(user_input,
   # surface a clear note if it recurs. (ellmer dev signals these explicitly.)
   if (grepl(.ERR_TRUNCATED, clean, ignore.case = TRUE)) {
     return(tryCatch(
-      chat$chat(input),
+      .chat_send(chat, input),
       error = function(e2) .fail(paste0(
         "[Incomplete/truncated response] ", conditionMessage(e2)),
         conditionMessage(e2))
@@ -1112,7 +1112,7 @@ agent_loop <- function(user_input,
       message(sprintf("[codeagent] Rate limited. Retry %d/%d in %ds...",
                       attempt, max_retries, wait_secs))
       Sys.sleep(wait_secs)
-      result <- tryCatch(chat$chat(input), error = function(e2) e2)
+      result <- tryCatch(.chat_send(chat, input), error = function(e2) e2)
       if (is.character(result)) return(result)
       if (!grepl(.ERR_RATE_LIMIT, conditionMessage(result), ignore.case = TRUE))
         return(.fail(paste0("[Error] ", conditionMessage(result)),
@@ -1125,7 +1125,7 @@ agent_loop <- function(user_input,
   if (grepl(.ERR_NETWORK, clean, ignore.case = TRUE)) {
     for (attempt in seq_len(min(max_retries, 2L))) {
       Sys.sleep(attempt)
-      result <- tryCatch(chat$chat(input), error = function(e2) e2)
+      result <- tryCatch(.chat_send(chat, input), error = function(e2) e2)
       if (is.character(result)) return(result)
     }
     return(.fail(paste0("[Network Error] ", clean)))

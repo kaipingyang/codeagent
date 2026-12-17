@@ -42,7 +42,8 @@ system-reminder, as \code{\link[=agent_loop]{agent_loop()}} does.}
 before the user's text (see \code{.inject_turn_context()}).}
 }
 \value{
-\code{input} with system-reminder injected (same type as input).
+The turn contents: \code{input} with the system-reminder added as its
+own content block (a list, see \code{.inject_reminder_to_input()}).
 }
 \description{
 Run per-turn setup: compaction, resource replacement, system-reminder injection.

@@ -60,11 +60,14 @@ message exactly as the user typed or attached it (also a message the
 input gate then blocked or redacted). That is what lets opening, editing
 or retrying continue from the right context. Put the store where the
 session log may live (server-side, per user). codeagent's session id and
-the canvas are saved with each exchange. With a Data Shield the title is
-the first user message: \code{title = "auto"} and a title function are
-turned off (they read the model's raw turns and are shown ungated).
-Without a shield, an \code{"auto"} title is written by the model from the
-first exchange as recorded, \verb{<system-reminder>} included. A chat UI
+the canvas are saved with each exchange. With a Data Shield,
+\code{title = "auto"} is turned off (a model-written title is shown ungated)
+and the title is the first user message. A host title
+\verb{function(recorded_turns)} is kept, with or without a shield; it receives
+the turns without the injected \verb{<system-reminder>} blocks, so the user
+turns carry only the user's words. Without a shield, an \code{"auto"} title is
+written by the model from the first exchange as recorded,
+\verb{<system-reminder>} included. A chat UI
 built with \code{history = TRUE} is released when \code{history} is not a
 \code{\link[shinychat:history_options]{shinychat::history_options()}}.}
 
@@ -139,9 +142,10 @@ name (optional) the button's label. They are shown as buttons under the
 reply (shinychat suggestions); they are not sent to the model.}
 
 \item{context_first}{Logical. \code{FALSE} (default): the model gets the user's
-text, then the per-turn system-reminder (date and time, ...), then the
-context \code{on_user_prompt} added. \code{TRUE}: the context first, then the
-reminder, then the user's text. Use it when the context is the same in
+text, then the per-turn system-reminder (date and time, ...) and the
+context \code{on_user_prompt} added, as a separate text part of the same user
+message. \code{TRUE}: that part (the context first, then the reminder) before
+the user's text. Use it when the context is the same in
 every conversation (e.g. what a project contains): it then becomes part
 of the prompt prefix the provider caches across conversations, which the
 user's words and the minute-stamped reminder in front of it prevent.

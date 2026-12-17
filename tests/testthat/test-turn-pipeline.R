@@ -2,17 +2,25 @@
 # Unit tests for R/turn_pipeline.R: .inject_reminder_to_input, .turn_setup,
 # .turn_teardown.
 
+# The reminder is its own content block (test-reminder-block.R has the rest).
+.rb_text <- function(x) vapply(x, function(e)
+  if (is.character(e)) e else tryCatch(e@text, error = function(err) "<other>"), "")
+
 test_that(".inject_reminder_to_input handles character input", {
-  result <- codeagent:::.inject_reminder_to_input("hello", "reminder")
-  expect_equal(result, "hello\n\nreminder")
+  result <- codeagent:::.inject_reminder_to_input("hello", "<system-reminder>r</system-reminder>")
+  expect_true(is.list(result))
+  expect_identical(result[[1L]], "hello")
+  expect_true(S7::S7_inherits(result[[2L]], ellmer::ContentText))
+  expect_identical(result[[2L]]@text, "<system-reminder>r</system-reminder>")
 })
 
 test_that(".inject_reminder_to_input handles list input (text + attachment)", {
   input  <- list("hello", list(type = "image"))
-  result <- codeagent:::.inject_reminder_to_input(input, "reminder")
-  expect_equal(result[[1L]], "hello\n\nreminder")
-  expect_equal(length(result), 2L)
-  expect_equal(result[[2L]], list(type = "image"))
+  result <- codeagent:::.inject_reminder_to_input(input, "<system-reminder>r</system-reminder>")
+  expect_equal(length(result), 3L)
+  expect_identical(result[[1L]], "hello")       # the user's text is unchanged
+  expect_identical(result[[2L]]@text, "<system-reminder>r</system-reminder>")
+  expect_equal(result[[3L]], list(type = "image"))
 })
 
 test_that(".inject_reminder_to_input returns input unchanged for empty reminder", {
@@ -26,9 +34,9 @@ test_that(".turn_setup returns character input with reminder injected", {
                                credentials = function() "fake")
   result <- codeagent:::.turn_setup(ch, "test prompt", iteration = 1L,
                                     cwd = getwd())
-  # reminder is injected (system-reminder block appended)
-  expect_true(grepl("test prompt", result))
-  expect_true(grepl("<system-reminder>", result))
+  # the user's text, then the system-reminder as its own block
+  expect_identical(result[[1L]], "test prompt")
+  expect_true(codeagent:::.is_reminder_content(result[[2L]]))
 })
 
 test_that(".turn_setup with iteration > 1 still returns the input", {
@@ -38,8 +46,8 @@ test_that(".turn_setup with iteration > 1 still returns the input", {
   # iteration > 1: no memory recall (expensive), but date/cwd still injected
   result <- codeagent:::.turn_setup(ch, "test", iteration = 2L,
                                     cwd = getwd())
-  expect_true(grepl("test", result))
-  expect_true(grepl("Agent loop iteration: 2", result))
+  expect_identical(result[[1L]], "test")
+  expect_true(grepl("Agent loop iteration: 2", result[[2L]]@text))
 })
 
 test_that(".turn_setup with list input preserves attachment", {
@@ -48,10 +56,11 @@ test_that(".turn_setup with list input preserves attachment", {
                                credentials = function() "fake")
   input  <- list("tell me about this image", list(type = "image_url"))
   result <- codeagent:::.turn_setup(ch, input, iteration = 2L, cwd = getwd())
-  # list shape preserved, reminder injected into text element
+  # list shape preserved, reminder added after the text element
   expect_true(is.list(result))
-  expect_true(grepl("tell me about this image", result[[1L]]))
-  expect_equal(length(result), 2L)
+  expect_identical(result[[1L]], "tell me about this image")
+  expect_true(codeagent:::.is_reminder_content(result[[2L]]))
+  expect_equal(result[[3L]], list(type = "image_url"))
 })
 
 test_that(".turn_teardown returns required fields", {

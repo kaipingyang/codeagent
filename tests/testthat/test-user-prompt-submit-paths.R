@@ -58,25 +58,26 @@ test_that(".turn_setup appends hook context in its own system-reminder block", {
   client <- structure(list(chat = NULL, settings = list()), class = "CodeagentClient")
   out <- .turn_setup(client, "question", iteration = 2L, cwd = tempdir(),
                      additional_context = "SCOPE: s1-1")
-  expect_match(out, "^question\n\n<system-reminder>")
-  expect_match(out, "</system-reminder>\n\n<system-reminder>\nSCOPE: s1-1\n</system-reminder>$")
-  # stripped with the reminder: the visible text / title is the user's own
-  expect_identical(.strip_system_reminder(out), "question")
-  # list input (text + attachments): context goes to the text part
+  # the user's text unchanged, the reminder and the context in the next block
+  expect_identical(out[[1]], "question")
+  expect_match(out[[2]]@text, "^<system-reminder>")
+  expect_match(out[[2]]@text, "</system-reminder>\n\n<system-reminder>\nSCOPE: s1-1\n</system-reminder>$")
+  # list input (text + attachments): the block follows the text part
   att <- ellmer::ContentText("a")
   out_l <- .turn_setup(client, list("q", att), iteration = 2L, cwd = tempdir(),
                        additional_context = "CTX")
-  expect_match(out_l[[1]], "CTX\n</system-reminder>$")
-  expect_identical(out_l[[2]], att)
+  expect_identical(out_l[[1]], "q")
+  expect_match(out_l[[2]]@text, "CTX\n</system-reminder>$")
+  expect_identical(out_l[[3]], att)
   # no context: unchanged behaviour
-  expect_false(grepl("CTX", .turn_setup(client, "q", iteration = 2L, cwd = tempdir())))
+  expect_false(grepl("CTX", .turn_setup(client, "q", iteration = 2L, cwd = tempdir())[[2]]@text))
 })
 
 test_that("codeagent_stream_async sends hook context to the model", {
   local_mocked_bindings(.turn_teardown = function(...) list(n_tokens = 1L))
   sent <- NULL
   chat <- list(stream_async = function(...) {
-    sent <<- list(...)[[1]]
+    sent <<- list(...)
     coro::async_generator(function() coro::yield(ellmer::ContentText("ok")))()
   })
   reg <- ups_registry(function(message)
@@ -86,8 +87,8 @@ test_that("codeagent_stream_async sends hook context to the model", {
   res <- ups_settle(codeagent_stream_async(client, "plot it", iteration = 2L,
                                            cwd = tempdir()))
   expect_identical(res$text, "ok")
-  expect_match(sent, "^plot it\n\n")
-  expect_match(sent, "SCOPE: s2-2\n</system-reminder>$")
+  expect_identical(sent[[1]], "plot it")
+  expect_match(sent[[2]]@text, "SCOPE: s2-2\n</system-reminder>$")
 })
 
 test_that("codeagent_stream_async ends the turn when a hook blocks", {

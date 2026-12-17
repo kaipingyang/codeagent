@@ -144,6 +144,8 @@ onclick = sprintf(
 
 .migrate_replay_turns <- function(turns) {
   lapply(turns %||% list(), function(turn) {
+    # the user's words only: the system-reminder block is model context
+    turn <- .unremind_turn(turn)
     contents <- tryCatch(turn@contents, error = function(e) NULL)
     if (is.null(contents) || !length(contents)) return(turn)
     migrated <- lapply(contents, function(content) {

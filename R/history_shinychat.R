@@ -292,27 +292,26 @@ NULL
 # A stopped reply under history: shinychat makes the cancelled exchange
 # continuable only when the Chat's last user turn says exactly what the user
 # typed. codeagent sent the typed text plus its per-turn <system-reminder>
-# blocks, so they are removed from that turn: the reminder is ephemeral
-# context, the reply it framed was stopped.
+# (its own content block; concatenated to the text in older turns), so it is
+# removed from that turn: the reminder is ephemeral context, the reply it
+# framed was stopped.
 .history_unremind_stopped_turn <- function(chat) {
   turns <- tryCatch(chat$get_turns(), error = function(e) NULL)
   if (!length(turns)) return(invisible(FALSE))
   roles <- vapply(turns, function(t) tryCatch(t@role, error = function(e) ""), "")
   i <- utils::tail(which(roles == "user"), 1L)
   if (!length(i)) return(invisible(FALSE))
-  contents <- turns[[i]]@contents
-  changed <- FALSE
-  for (k in seq_along(contents)) {
-    x <- contents[[k]]
-    if (!S7::S7_inherits(x, ellmer::ContentText) ||
-        !grepl("<system-reminder>", x@text, fixed = TRUE)) next
-    x@text <- .strip_system_reminder(x@text)
-    contents[[k]] <- x
-    changed <- TRUE
-  }
-  if (!changed) return(invisible(FALSE))
-  turns[[i]]@contents <- contents
+  clean <- .unremind_turn(turns[[i]])
+  if (identical(clean@contents, turns[[i]]@contents)) return(invisible(FALSE))
+  turns[[i]] <- clean
   tryCatch({ chat$set_turns(turns); TRUE }, error = function(e) FALSE)
+}
+
+# A host title function, called with recorded turns from which codeagent's
+# injected reminder context is removed (.unremind_recorded_turns()).
+.history_title_fn <- function(fn) {
+  force(fn)
+  function(recorded_turns) fn(.unremind_recorded_turns(recorded_turns))
 }
 
 # --- Stale tails of conversations whose R process died ------------------------
@@ -423,16 +422,15 @@ NULL
   options$store <- .HistoryRepairStore$new(
     .shinychat_internal("resolve_store")(options$store), .history_stale_after(options))
 
-  # A title is shown without the Data Shield output gate, and both "auto"
-  # (the model) and a host function(turns) read the model's raw turns: with a
-  # shield the title is the first user message instead.
-  if (!is.null(.input_gate_shield(settings, chat)) && !is.null(options$title)) {
-    if (is.function(options$title))
-      warning("[codeagent] history title function ignored: with a Data Shield ",
-              "the title is the first user message (a title made from the ",
-              "model's turns would bypass the output gate).", call. = FALSE)
+  # Titles. "auto" asks the model for a title and shows it without the Data
+  # Shield output gate: with a shield it is off (the title is the first user
+  # message). A host function(recorded_turns) is host code and is kept, with
+  # or without a shield; it receives the turns without codeagent's injected
+  # <system-reminder> context, so a title built from the first user message is
+  # the user's words.
+  if (!is.null(.input_gate_shield(settings, chat)) && identical(options$title, "auto"))
     options["title"] <- list(NULL)
-  }
+  if (is.function(options$title)) options$title <- .history_title_fn(options$title)
 
   # The system prompt codeagent runs with. shinychat writes the prompt it
   # recorded back onto the Chat on open, Edit, Retry and branch switch (it may
