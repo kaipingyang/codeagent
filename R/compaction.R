@@ -1047,10 +1047,18 @@ The conversation may also contain the user's own instructions for how to summari
 # Turns to keep after a full compaction: the summary, plus the most recent plain
 # user turn (the current task) when safe. Mirrors Claude Code continuing the
 # current work after summarising.
+# The kept turn loses its <system-reminder> (block, or the older concatenated
+# form): that context was for the request it was sent with -- the summary
+# already covers it and every new turn gets a fresh reminder. A turn that held
+# nothing else is not kept.
 .full_compact_turns <- function(turns, summary_turn) {
   if (length(turns)) {
     last <- turns[[length(turns)]]
-    if (.is_plain_user_turn(last)) return(list(summary_turn, last))
+    if (.is_plain_user_turn(last)) {
+      last <- .unremind_turn(last)
+      if (length(tryCatch(last@contents, error = function(e) list())))
+        return(list(summary_turn, last))
+    }
   }
   list(summary_turn)
 }

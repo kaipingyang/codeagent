@@ -1,5 +1,9 @@
 # codeagent (development version)
 
+* After a full compaction, the user turn kept verbatim (the current task)
+  no longer carries the stale `<system-reminder>` it was sent with; the
+  summary input still includes reminders, and the next turn gets a fresh one.
+
 * The per-turn `<system-reminder>` (and context a UserPromptSubmit hook or
   `on_user_prompt` adds) is now its own `ellmer::ContentText` block in the
   user turn, after the user's text (before it with `context_first = TRUE`),

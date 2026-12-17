@@ -579,3 +579,19 @@ test_that("incremental summary moves a split to a complete API round", {
   ))
   expect_true(.validate_compaction_structure(chat$get_turns())$valid)
 })
+
+test_that(".full_compact_turns drops the stale reminder from the kept user turn", {
+  summary <- ellmer::Turn("user", "Summary:\nwork so far")
+  r <- "<system-reminder>\nCurrent date/time: x\n</system-reminder>"
+  prior <- list(ellmer::Turn("user", "a"), ellmer::Turn("assistant", "b"))
+  block <- ellmer::Turn("user", list(ellmer::ContentText("next task"), ellmer::ContentText(r)))
+  out <- .full_compact_turns(c(prior, list(block)), summary)
+  expect_length(out, 2L)
+  expect_identical(out[[2]]@contents, list(ellmer::ContentText("next task")))
+  # the older concatenated form is stripped too
+  old <- ellmer::Turn("user", paste0("next task\n\n", r))
+  expect_identical(.full_compact_turns(c(prior, list(old)), summary)[[2]]@text, "next task")
+  # a turn that was only a reminder is not kept
+  only <- ellmer::Turn("user", list(ellmer::ContentText(r)))
+  expect_length(.full_compact_turns(c(prior, list(only)), summary), 1L)
+})
