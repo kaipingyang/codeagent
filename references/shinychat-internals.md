@@ -89,3 +89,31 @@ test, candidates for the same upstream request):
 - A way to end a bound stream as failed without the raw-error notification.
 - Accept values with closures (render the HTML) and do not recurse forever on
   a `POSIXlt` in the recorded-turn check.
+- `title = "auto"` builds its excerpt from the recorded turns as they are
+  (`turn_fallback_markdown()` of the first two), so without a Data Shield the
+  model sees codeagent's `<system-reminder>` blocks and may title a
+  conversation from them. A way to filter the excerpt (or to hand "auto" a
+  function of the turns) would let codeagent drop harness context; with a
+  shield codeagent turns "auto" off.
+- A typed message to an exchange without a valid checkpoint (a failed or
+  stopped reply whose context could not be kept, e.g. a repaired stale tail)
+  is refused in `on_user_input()` ("Cannot continue from an exchange without
+  a valid checkpoint."): the composer only gets `input_rejected` and a
+  generic "Could not send message" notification, never why or what to do.
+  The browser already gets `follow_up_denied` in the exchange metadata; it
+  could show "Retry or edit your last message to continue" itself. Until
+  then codeagent shows that hint above the composer
+  (`.history_watch_hint()`). A failed request keeps a valid checkpoint, so
+  follow-ups are accepted and no hint is shown.
+
+## Decisions
+
+- The reminder marker stays a text prefix: a reminder block is an ordinary
+  `ellmer::ContentText` whose whole text is one or more
+  `<system-reminder>...</system-reminder>` blocks (`.is_reminder_content()`).
+  An S7 subclass (as shinychat's `ContentSlashCommand`) would survive
+  `contents_record()` / `contents_replay()`, but replaying a recorded turn
+  would then need codeagent installed wherever the record is read (another
+  app, shinychat's own store tools, an export), and providers would need
+  the subclass serialised as text anyway. `ContentText` has no slot for a
+  marker of its own (only `@text` is recorded). Decided 2026-12-17.
