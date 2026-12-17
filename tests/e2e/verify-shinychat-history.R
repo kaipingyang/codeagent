@@ -146,6 +146,8 @@ REPLIES <- paste0("Array.from(", MSGS,
 n_replies <- function(b) js(b, REPLIES)
 page_text <- function(b) js(b, paste0("(", MSGS, "?.textContent) || ''"))
 composer_ready <- "(() => { const e = document.querySelector('.shiny-chat-composer .ProseMirror'); return !!e && e.getAttribute('contenteditable') === 'true' && !document.querySelector('[aria-label=\"Stop generating\"]') })()"
+# The page's first message is typed the moment the composer becomes editable
+# (open_page()) and sent once (send()): it must be admitted.
 
 press_enter <- function(b) {
   b$Input$dispatchKeyEvent(type = "keyDown", key = "Enter", code = "Enter",
@@ -160,19 +162,20 @@ type_into <- function(b, selector, text) {
   Sys.sleep(0.3)
   press_enter(b)
 }
-# Type and send; while the composer still holds the text (history not ready
-# yet), send again.
+# Type and send once, as a user does: the message must be admitted (the
+# composer empties). No resending -- a page whose composer is editable before
+# it can admit input (deferred setup, shinychat's history decision) keeps the
+# message for good, and this must catch it.
 send <- function(b, text) {
   wait_for(b, composer_ready, "composer ready")
   type_into(b, ".shiny-chat-composer .ProseMirror", text)
-  for (i in 1:120) {   # history may wait for codeagent's deferred setup
-    Sys.sleep(0.5)
+  deadline <- Sys.time() + 30
+  repeat {
+    Sys.sleep(0.3)
     held <- js(b, "document.querySelector('.shiny-chat-composer .ProseMirror').textContent")
     if (!nzchar(held)) return(invisible(TRUE))
-    js(b, "document.querySelector('.shiny-chat-composer .ProseMirror').focus()")
-    press_enter(b)
+    if (Sys.time() > deadline) fail("The composer kept the message (not admitted): ", text)
   }
-  fail("The composer kept the message: ", text)
 }
 send_and_wait <- function(b, text, what) {
   before <- n_replies(b)
@@ -190,12 +193,9 @@ open_page <- function(app) {
   b <- chromote::ChromoteSession$new(width = 1400, height = 900)
   invisible(b$Page$navigate(sprintf("http://127.0.0.1:%d", app$port), wait_ = FALSE))
   wait_for(b, "!!document.querySelector('.shiny-chat-composer .ProseMirror')", "chat UI", 90)
-  # deferred initialization done (input gated until then)
-  wait_for(b, paste0("!!(window.Shiny && Shiny.shinyapp && Shiny.shinyapp.isConnected()) && ",
-                     "!document.querySelector('#ca_init_overlay .spinner-border')"),
-           "initialization", 90)
-  Sys.sleep(1)
-  wait_for(b, composer_ready, "composer unlocked", 90)
+  # The first moment the composer is editable, as a user would type: it must
+  # then admit a message (no waiting for the overlay or the history list).
+  wait_for(b, composer_ready, "composer unlocked", 120)
   b
 }
 
@@ -248,7 +248,15 @@ check_history <- function(b, layout) {
          layout, ": Retry did not make a sibling")
 
   # A local slash command is an exchange too; the next message still sends.
-  send(b, "/help")
+  # A slash command takes two Enters, as for a user: the first picks it in
+  # the typeahead, the second sends it.
+  wait_for(b, composer_ready, "composer ready")
+  type_into(b, ".shiny-chat-composer .ProseMirror", "/help")
+  Sys.sleep(0.5)
+  js(b, "document.querySelector('.shiny-chat-composer .ProseMirror').focus()")
+  press_enter(b)
+  wait_for(b, "!(document.querySelector('.shiny-chat-composer .ProseMirror')?.textContent || '').trim()",
+           paste(layout, "/help admitted"), 30)
   wait_for(b, sprintf("%s.textContent.includes('Slash commands')", MSGS), paste(layout, "/help answer"))
   wait_for(b, composer_ready, paste(layout, "composer after /help"))
   send_and_wait(b, "after help", paste(layout, "reply after /help"))
