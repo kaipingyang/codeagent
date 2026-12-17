@@ -267,7 +267,7 @@ test_that("a shield keeps a host title function, given turns without reminders",
   client <- .flow_client(web$url("/v1"), shield = .flow_shield("redact"))
   opts <- shinychat::history_options(restore_mode = "none", scope = "u1", title = title_fn,
                                      store = shinychat::FileConversationStore$new(dir = dir))
-  out <- list()
+  got <- new.env()   # testServer evaluates its block in its own environment
   shiny::testServer(function(input, output, session) {
     session$userData$srv <- codeagent_server(input, output, session, client, history = opts)
   }, {
@@ -276,9 +276,10 @@ test_that("a shield keeps a host title function, given turns without reminders",
     .flow_send(session, owner, question)
     for (i in 1:50) { later::run_now(0.02); session$flushReact() }
     # the conversation list the browser is sent
-    out$listed <- as.character(jsonlite::toJSON(
+    got$listed <- as.character(jsonlite::toJSON(
       owner$.__enclos_env__$private$list_records(), auto_unbox = TRUE))
   })
+  out <- list(listed = got$listed)
   f <- list.files(dir, pattern = "^record\\.json$", recursive = TRUE, full.names = TRUE)
   out$stored <- vapply(f, function(x) as.character(
     jsonlite::fromJSON(x, simplifyVector = FALSE)$title %||% ""), "", USE.NAMES = FALSE)
