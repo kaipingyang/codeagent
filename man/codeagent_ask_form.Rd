@@ -26,7 +26,9 @@ default text) are buttons that fill the rows with a ready-made split. A
 choices in groups: \code{list(group = choices)} or
 \code{list(group = list(subgroup = choices))} (a sub-group named \code{""} lists
 its choices without a heading); it is shown as collapsible groups with a
-check-all box each and a search box, and its value is the checked choices.}
+check-all box each and a search box, and its value is the checked choices.
+A \code{select} or \code{multiselect} field may take \code{search} (logical): a
+type-to-filter box; by default on when it has more than 7 choices.}
 
 \item{submit_label}{Character(1). Label of the submit button.}
 

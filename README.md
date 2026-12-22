@@ -783,7 +783,7 @@ opens in the chat's interaction area, and the tool returns
 its `choices` (e.g. treatment arms) into a group the user names; its value is
 `{group: [choices]}` and its `default` presets groups as
 `"Group A: x, y; Group B: z"`. Fields may also carry `placeholder`,
-`min`/`max`/`step`, `allow_other` (type a value not in `choices`), `pattern` +
+`min`/`max`/`step`, `allow_other` (type a value not in `choices`), `search` (a type-to-filter box on a select / multiselect; on by default past 7 choices), `pattern` +
 `pattern_hint`, and `section` (a group heading). The form lays itself out to the
 available width -- short fields side by side, long text and lists across --
 and a refused submit says why next to the buttons and marks the fields.

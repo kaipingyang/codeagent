@@ -106,6 +106,9 @@ ask_user_form_tool <- function(ask_form_fn = NULL, async = FALSE) {
           allow_other = ellmer::type_boolean(
             "select / multiselect: the user may also type a value not in `choices`.",
             required = FALSE),
+          search = ellmer::type_boolean(
+            "select / multiselect: a search box (type to filter the choices). Default: on when there are more than 7 choices.",
+            required = FALSE),
           pattern = ellmer::type_string(
             paste("text: a simple regular expression the whole value must match",
                   "(e.g. ^[A-Z]{3}-[0-9]{3}$). Keep it short; no backreferences."),
@@ -253,6 +256,10 @@ register_ask_user_form_tool <- function(chat, ask_form_fn = NULL, async = FALSE)
       min = mn, max = mx, step = st,
       allow_other = isTRUE(as.logical(.form_scalar(f$allow_other, FALSE))) &&
         type %in% c("select", "multiselect"),
+      search = if (type %in% c("select", "multiselect")) {
+        sv <- as.logical(.form_scalar(f$search, NA))
+        if (is.na(sv)) length(choices) > 7 else isTRUE(sv)
+      } else FALSE,
       pattern = if (type %in% c("text", "textarea")) pattern else "",
       pattern_hint = as.character(.form_scalar(f$pattern_hint, "")),
       section = trimws(as.character(.form_scalar(f$section, ""))),
