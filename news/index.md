@@ -2,6 +2,12 @@
 
 ## codeagent (development version)
 
+- AskUserForm /
+  [`codeagent_ask_form()`](https://kaipingyang.github.io/codeagent/reference/codeagent_ask_form.md)
+  fields: `search` on a `select` or `multiselect` shows a type-to-filter
+  box (“Type to search”, with remove buttons on multiselect). Default:
+  on when the field has more than 7 choices.
+
 - Upstream packages updated to their current GitHub HEADs: ellmer, btw
   1.5.1, shiny 1.16.0, mcptools (MCP 2.0 support, stdio responses
   matched to their requests) and httr2 (including a faster

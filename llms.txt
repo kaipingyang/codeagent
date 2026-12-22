@@ -913,10 +913,12 @@ the tool returns `{"submitted": true|false, "values": {...}}`. A
 group the user names; its value is `{group: [choices]}` and its
 `default` presets groups as `"Group A: x, y; Group B: z"`. Fields may
 also carry `placeholder`, `min`/`max`/`step`, `allow_other` (type a
-value not in `choices`), `pattern` + `pattern_hint`, and `section` (a
-group heading). The form lays itself out to the available width – short
-fields side by side, long text and lists across – and a refused submit
-says why next to the buttons and marks the fields.
+value not in `choices`), `search` (a type-to-filter box on a select /
+multiselect; on by default past 7 choices), `pattern` + `pattern_hint`,
+and `section` (a group heading). The form lays itself out to the
+available width – short fields side by side, long text and lists across
+– and a refused submit says why next to the buttons and marks the
+fields.
 
 How the fields are drawn is the host’s choice, `form_widgets =` on
 [`codeagent_app()`](https://kaipingyang.github.io/codeagent/reference/codeagent_app.md)
