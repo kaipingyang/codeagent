@@ -4,7 +4,14 @@
 \alias{codeagent_chat_ui}
 \title{Chat UI for a host app that embeds codeagent}
 \usage{
-codeagent_chat_ui(..., greeting = NULL, footer = NULL, history = FALSE)
+codeagent_chat_ui(
+  ...,
+  greeting = NULL,
+  footer = NULL,
+  history = FALSE,
+  empty_layout = c("bottom", "center"),
+  empty_below = NULL
+)
 }
 \arguments{
 \item{...}{Further arguments passed to \code{\link[shinychat:chat_ui]{shinychat::chat_ui()}}; they override
@@ -17,6 +24,16 @@ the defaults described above (except \code{id}).}
 
 \item{history}{If \code{TRUE}, show shinychat's conversation history selector;
 pair it with \code{codeagent_server(history = shinychat::history_options(...))}.}
+
+\item{empty_layout}{\code{"bottom"} (default): the input sits at the bottom of the
+chat from the start. \code{"center"}: while the conversation is empty, the
+greeting and the input sit together in the middle of the chat (as most
+chat assistants open); from the first message on the input is at the
+bottom. Needs \code{\link[=codeagent_head_assets]{codeagent_head_assets()}}.}
+
+\item{empty_below}{Optional UI shown under the input only while the
+conversation is empty (e.g. starter suggestions: elements with class
+\code{suggestion} are sent when clicked, as in a greeting).}
 }
 \value{
 A Shiny tag.

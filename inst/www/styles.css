@@ -748,3 +748,21 @@ shiny-chat-container span.ca-suggestion:hover, shiny-chat-container span.ca-sugg
 .ca-grp-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
 .ca-grp-presets-label { font-size: .8rem; color: var(--bs-secondary-color, #6c757d); }
 .ca-grp-presets .ca-grp-preset { font-size: .8rem; padding: 1px 10px; border-radius: 999px; }
+
+
+/* codeagent_chat_ui(empty_layout = "center"): greeting + input in the middle
+   while the conversation is empty; the input goes to the bottom with the
+   first message. empty_below: shown under the input only while empty. */
+shiny-chat-container:has(.shiny-chat-messages-content > *) .ca-chat-empty-below { display: none; }
+.ca-chat-empty-below { padding: 4px 0 8px; }
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-layout {
+  grid-template-rows: auto auto; align-content: center;
+}
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-wrapper {
+  grid-template-rows: auto auto; align-content: center; height: auto;
+}
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-messages-wrapper {
+  overflow: visible; flex: 0 0 auto;
+}
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-messages { flex: 0 0 auto; }
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-composer { position: static; }

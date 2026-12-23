@@ -442,3 +442,18 @@ document.addEventListener('click', function (event) {
     }
   }).observe(document.head, { childList: true });
 })();
+
+
+// codeagent_chat_ui(empty_below =): starters under the empty chat's input.
+document.addEventListener("click", function (ev) {
+  var el = ev.target.closest && ev.target.closest(".ca-chat-empty-below .suggestion");
+  if (!el || !window.Shiny || !Shiny.setInputValue) return;
+  ev.preventDefault();
+  var text = (el.dataset.suggestion || el.textContent || "").trim();
+  if (text) Shiny.setInputValue("ca_starter", { text: text, at: Date.now() }, { priority: "event" });
+});
+document.addEventListener("keydown", function (ev) {
+  if (ev.key !== "Enter" && ev.key !== " ") return;
+  var el = ev.target.closest && ev.target.closest(".ca-chat-empty-below .suggestion");
+  if (el) { ev.preventDefault(); el.click(); }
+});

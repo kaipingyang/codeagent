@@ -27,10 +27,20 @@
 #' @param footer Optional extra UI placed under the interaction bar.
 #' @param history If `TRUE`, show shinychat's conversation history selector;
 #'   pair it with `codeagent_server(history = shinychat::history_options(...))`.
+#' @param empty_layout `"bottom"` (default): the input sits at the bottom of the
+#'   chat from the start. `"center"`: while the conversation is empty, the
+#'   greeting and the input sit together in the middle of the chat (as most
+#'   chat assistants open); from the first message on the input is at the
+#'   bottom. Needs [codeagent_head_assets()].
+#' @param empty_below Optional UI shown under the input only while the
+#'   conversation is empty (e.g. starter suggestions: elements with class
+#'   `suggestion` are sent when clicked, as in a greeting).
 #' @return A Shiny tag.
 #' @seealso [codeagent_server()], [codeagent_canvas_ui()]
 #' @export
-codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FALSE) {
+codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FALSE,
+                              empty_layout = c("bottom", "center"), empty_below = NULL) {
+  empty_layout <- match.arg(empty_layout)
   args <- list(
     id            = "chat",
     fill          = TRUE,
@@ -40,7 +50,9 @@ codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FAL
     tool_grouping = "tool",
     width         = "100%",
     `aside-favicon` = "false",
-    footer = htmltools::tagList(.tool_progress_ui(), shiny::uiOutput("ca_interaction_ui"), footer)
+    footer = htmltools::tagList(
+      if (!is.null(empty_below)) htmltools::tags$div(class = "ca-chat-empty-below", empty_below),
+      .tool_progress_ui(), shiny::uiOutput("ca_interaction_ui"), footer)
   )
   if (!is.null(greeting)) {
     args$greeting <- if (is.character(greeting))
@@ -48,7 +60,9 @@ codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FAL
   }
   extra <- list(...)
   extra$id <- NULL
-  do.call(shinychat::chat_ui, utils::modifyList(args, extra))
+  ui <- do.call(shinychat::chat_ui, utils::modifyList(args, extra))
+  if (identical(empty_layout, "center")) ui <- htmltools::tagAppendAttributes(ui, class = "ca-chat-center")
+  ui
 }
 
 #' Generative UI canvas for a host app
@@ -378,6 +392,13 @@ codeagent_server <- function(input, output, session, client, tools = list(),
       res <- .find_tool_result(client$chat$get_turns(), id)
       if (!is.null(res)) ws$open("result", id, title = .ws_result_title(res))
     }, ignoreInit = TRUE)
+  # codeagent_chat_ui(empty_below =): a clicked starter (class suggestion,
+  # outside shinychat's messages, so shinychat does not handle it) is sent
+  shiny::observeEvent(input$ca_starter, {
+    txt <- as.character(input$ca_starter$text %||% "")[1]
+    if (!is.na(txt) && nzchar(trimws(txt)))
+      shinychat::update_chat_user_input("chat", value = txt, submit = TRUE, session = session)
+  })
   session$onFlushed(function() core$ready(), once = TRUE)
   invisible(list(state = core$state, stream_task = core$stream_task,
                  chat = client$chat, settings = core$settings, ws = ws))
