@@ -98,7 +98,14 @@ anywhere in the host page, together with <code><a href="codeagent_head_assets.ht
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">codeagent_chat_ui</span><span class="op">(</span><span class="va">...</span>, greeting <span class="op">=</span> <span class="cn">NULL</span>, footer <span class="op">=</span> <span class="cn">NULL</span>, history <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">codeagent_chat_ui</span><span class="op">(</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  greeting <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  footer <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  history <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  empty_layout <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"bottom"</span>, <span class="st">"center"</span><span class="op">)</span>,</span>
+<span>  empty_below <span class="op">=</span> <span class="cn">NULL</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -122,6 +129,20 @@ the defaults described above (except <code>id</code>).</p></dd>
 <dt id="arg-history">history<a class="anchor" aria-label="anchor" href="#arg-history"></a></dt>
 <dd><p>If <code>TRUE</code>, show shinychat's conversation history selector;
 pair it with <code>codeagent_server(history = shinychat::history_options(...))</code>.</p></dd>
+
+
+<dt id="arg-empty-layout">empty_layout<a class="anchor" aria-label="anchor" href="#arg-empty-layout"></a></dt>
+<dd><p><code>"bottom"</code> (default): the input sits at the bottom of the
+chat from the start. <code>"center"</code>: while the conversation is empty, the
+greeting and the input sit together in the middle of the chat (as most
+chat assistants open); from the first message on the input is at the
+bottom. Needs <code><a href="codeagent_head_assets.html">codeagent_head_assets()</a></code>.</p></dd>
+
+
+<dt id="arg-empty-below">empty_below<a class="anchor" aria-label="anchor" href="#arg-empty-below"></a></dt>
+<dd><p>Optional UI shown under the input only while the
+conversation is empty (e.g. starter suggestions: elements with class
+<code>suggestion</code> are sent when clicked, as in a greeting).</p></dd>
 
 </dl></div>
     <div class="section level2">

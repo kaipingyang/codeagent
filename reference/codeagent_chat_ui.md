@@ -15,7 +15,14 @@ it again. Place it anywhere in the host page, together with
 ## Usage
 
 ``` r
-codeagent_chat_ui(..., greeting = NULL, footer = NULL, history = FALSE)
+codeagent_chat_ui(
+  ...,
+  greeting = NULL,
+  footer = NULL,
+  history = FALSE,
+  empty_layout = c("bottom", "center"),
+  empty_below = NULL
+)
 ```
 
 ## Arguments
@@ -40,6 +47,21 @@ codeagent_chat_ui(..., greeting = NULL, footer = NULL, history = FALSE)
 
   If `TRUE`, show shinychat's conversation history selector; pair it
   with `codeagent_server(history = shinychat::history_options(...))`.
+
+- empty_layout:
+
+  `"bottom"` (default): the input sits at the bottom of the chat from
+  the start. `"center"`: while the conversation is empty, the greeting
+  and the input sit together in the middle of the chat (as most chat
+  assistants open); from the first message on the input is at the
+  bottom. Needs
+  [`codeagent_head_assets()`](https://kaipingyang.github.io/codeagent/reference/codeagent_head_assets.md).
+
+- empty_below:
+
+  Optional UI shown under the input only while the conversation is empty
+  (e.g. starter suggestions: elements with class `suggestion` are sent
+  when clicked, as in a greeting).
 
 ## Value
 

@@ -2,6 +2,12 @@
 
 ## codeagent (development version)
 
+- `codeagent_chat_ui(empty_layout = "center")`: while the conversation
+  is empty, the greeting and the input sit in the middle of the chat;
+  from the first message on the input is at the bottom. `empty_below =`
+  shows UI under the input only while empty (starters with class
+  `suggestion` are sent when clicked).
+
 - AskUserForm /
   [`codeagent_ask_form()`](https://kaipingyang.github.io/codeagent/reference/codeagent_ask_form.md)
   fields: `search` on a `select` or `multiselect` shows a type-to-filter
