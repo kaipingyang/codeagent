@@ -210,3 +210,12 @@ test_that("restoring keeps the pinned kinds' tabs mounted and renumbers the rest
   expect_identical(vapply(empty$tabs, `[[`, "", "content_id"), "files")
   expect_identical(empty$active, "t_1")
 })
+
+test_that("retitle changes one tab's title; open keeps the first one", {
+  l <- .ws_open(.ws_layout(), "batch", "b1", title = "4 TFLs")
+  l <- .ws_open(l, "batch", "b1", title = "5 TFLs")
+  expect_identical(l$tabs[[1]]$title, "4 TFLs")
+  l <- .ws_retitle(l, l$tabs[[1]]$id, "5 TFLs")
+  expect_identical(l$tabs[[1]]$title, "5 TFLs")
+  expect_identical(.ws_retitle(l, "nope", "x")$tabs[[1]]$title, "5 TFLs")
+})

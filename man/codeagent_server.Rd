@@ -137,7 +137,7 @@ What the user sees, titles and the history are the same either way.}
 Invisibly, a list with \code{state} (the session \code{reactiveValues}),
 \code{stream_task} (the \code{ExtendedTask}), \code{chat}, \code{settings} and, with
 \code{workspace}, \code{ws}: \code{ws$open(kind, content_id, title = NULL, reveal = TRUE)},
-\code{ws$close(tab)}, \code{ws$focus(tab)}, \code{ws$pin(tab, pinned = TRUE)}, and the
+\code{ws$close(tab)}, \code{ws$focus(tab)}, \code{ws$pin(tab, pinned = TRUE)}, \code{ws$retitle(tab, title)}, and the
 reactive reads \code{ws$active()} and \code{ws$tabs()}.
 }
 \description{

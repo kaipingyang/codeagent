@@ -766,3 +766,16 @@ shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) 
 }
 shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-messages { flex: 0 0 auto; }
 shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-composer { position: static; }
+
+/* "+N more" (workspace.js): count of the tabs the strip cannot show; opens a list of all */
+.ca-ws-strip-out { position: relative; }
+.ca-ws-strip-out.has-more .ca-ws-strip { padding-right: 96px; }
+.ca-ws-more { position: absolute; right: 0; top: 4px; border: 1px solid var(--bs-border-color, #dee2e6);
+  background: var(--bs-body-bg, #fff); border-radius: 8px; padding: 3px 10px; font-size: .85rem; cursor: pointer;
+  box-shadow: -12px 0 12px -4px var(--bs-body-bg, #fff); }
+.ca-ws-more:hover { background: var(--bs-tertiary-bg, #f1f3f5); }
+.ca-ws-more-menu { max-width: 360px; }
+.ca-ws-more-filter { margin: 2px 2px 6px; width: calc(100% - 4px); }
+.ca-ws-more-list { max-height: 60vh; overflow-y: auto; }
+.ca-ws-more-list .ca-ws-menu-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ca-ws-more-list .ca-ws-menu-item.is-active { font-weight: 600; }

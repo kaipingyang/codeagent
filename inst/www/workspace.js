@@ -231,3 +231,89 @@
   document.addEventListener("DOMContentLoaded", register);
   if (window.jQuery) jQuery(document).on("shiny:connected", register);
 })();
+
+
+// "+N more": tabs the strip cannot show (it scrolls, without a scrollbar)
+// are counted on a button at its right end; the button opens a list of every
+// tab (with a filter box past 8), and the active tab is scrolled into view.
+(function () {
+  "use strict";
+  if (window.__caWsMore) return;
+  window.__caWsMore = true;
+  function hidden(strip) {
+    var r = strip.getBoundingClientRect(), n = 0;
+    strip.querySelectorAll(".ca-ws-tab").forEach(function (t) {
+      var q = t.getBoundingClientRect();
+      if (q.right > r.right + 1 || q.left < r.left - 1) n++;
+    });
+    return n;
+  }
+  function update(out) {
+    var strip = out.querySelector(".ca-ws-strip");
+    var btn = out.querySelector(".ca-ws-more");
+    if (!strip) { if (btn) btn.remove(); return; }
+    var act = strip.querySelector(".ca-ws-tab.is-active");
+    if (act && act.scrollIntoView) act.scrollIntoView({ block: "nearest", inline: "nearest" });
+    var n = hidden(strip);
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button"; btn.className = "ca-ws-more";
+      btn.setAttribute("aria-haspopup", "menu");
+      out.appendChild(btn);
+    }
+    btn.hidden = n === 0;
+    btn.textContent = "+" + n + " more";
+    btn.title = "Show all " + strip.querySelectorAll(".ca-ws-tab").length + " tabs";
+    out.classList.toggle("has-more", n > 0);
+  }
+  function openList(btn) {
+    document.querySelectorAll(".ca-ws-menu").forEach(function (m) { m.remove(); });
+    var out = btn.closest(".ca-ws-strip-out"), strip = out.querySelector(".ca-ws-strip");
+    var ws = (out.closest("[data-ca-ws]") || {}).getAttribute ? out.closest("[data-ca-ws]").getAttribute("data-ca-ws") : null;
+    var tabs = Array.prototype.slice.call(strip.querySelectorAll(".ca-ws-tab"));
+    var menu = document.createElement("div");
+    menu.className = "ca-ws-menu ca-ws-more-menu"; menu.setAttribute("role", "menu");
+    var filter = null;
+    if (tabs.length > 8) {
+      filter = document.createElement("input");
+      filter.type = "search"; filter.className = "form-control form-control-sm ca-ws-more-filter";
+      filter.placeholder = "Filter tabs";
+      menu.appendChild(filter);
+    }
+    var list = document.createElement("div"); list.className = "ca-ws-more-list";
+    tabs.forEach(function (t) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "ca-ws-menu-item" + (t.classList.contains("is-active") ? " is-active" : "");
+      b.setAttribute("role", "menuitem");
+      b.textContent = t.getAttribute("title") || t.textContent.replace(/\u00d7\s*$/, "").trim();
+      b.addEventListener("click", function () {
+        menu.remove();
+        if (ws && window.Shiny) Shiny.setInputValue(ws + "_event", { action: "focus", tab: t.getAttribute("data-tab"), nonce: Date.now() }, { priority: "event" });
+      });
+      list.appendChild(b);
+    });
+    menu.appendChild(list);
+    if (filter) filter.addEventListener("input", function () {
+      var q = filter.value.toLowerCase();
+      list.querySelectorAll("button").forEach(function (b) { b.hidden = q && b.textContent.toLowerCase().indexOf(q) < 0; });
+    });
+    document.body.appendChild(menu);
+    var r = btn.getBoundingClientRect(), m = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(r.right - m.width, window.innerWidth - m.width - 8)) + "px";
+    menu.style.top = Math.min(r.bottom + 4, window.innerHeight - m.height - 8) + "px";
+    (filter || list.querySelector("button")).focus();
+  }
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest(".ca-ws-more");
+    if (btn) { e.stopPropagation(); openList(btn); }
+  }, true);
+  function scan() { document.querySelectorAll(".ca-ws-strip-out").forEach(update); }
+  var t = null;
+  function soon() { clearTimeout(t); t = setTimeout(scan, 60); }
+  new MutationObserver(function (ms) {
+    if (ms.some(function (m) { return m.target.closest && m.target.closest(".ca-ws-strip-out"); })) soon();
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener("resize", soon);
+  document.addEventListener("scroll", function (e) { if (e.target.classList && e.target.classList.contains("ca-ws-strip")) soon(); }, true);
+  if (window.ResizeObserver) new ResizeObserver(soon).observe(document.documentElement);
+})();

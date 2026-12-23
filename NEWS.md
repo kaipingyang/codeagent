@@ -1,5 +1,9 @@
 # codeagent (development version)
 
+* Workspace tabs: when the strip cannot show every tab, a "+N more" button
+  at its end lists them all (with a filter past 8 tabs); the active tab is
+  scrolled into view. `ws$retitle(tab, title)` changes a tab's title.
+
 * `codeagent_chat_ui(empty_layout = "center")`: while the conversation is
   empty, the greeting and the input sit in the middle of the chat; from the
   first message on the input is at the bottom. `empty_below =` shows UI under

@@ -292,7 +292,7 @@ codeagent_mode_ui <- function(modes = c("Ask before changes" = "default",
 #' @return Invisibly, a list with `state` (the session `reactiveValues`),
 #'   `stream_task` (the `ExtendedTask`), `chat`, `settings` and, with
 #'   `workspace`, `ws`: `ws$open(kind, content_id, title = NULL, reveal = TRUE)`,
-#'   `ws$close(tab)`, `ws$focus(tab)`, `ws$pin(tab, pinned = TRUE)`, and the
+#'   `ws$close(tab)`, `ws$focus(tab)`, `ws$pin(tab, pinned = TRUE)`, `ws$retitle(tab, title)`, and the
 #'   reactive reads `ws$active()` and `ws$tabs()`.
 #' @seealso [codeagent_chat_ui()], [codeagent_canvas_ui()],
 #'   [codeagent_sessions_ui()], [codeagent_app()]
