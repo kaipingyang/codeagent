@@ -456,7 +456,7 @@ test_that("codeagent_server(workspace =): a tool card opened in the chat opens i
 test_that("empty_layout = 'center' marks the chat; empty_below goes under the input", {
   ui <- as.character(codeagent_chat_ui(empty_layout = "center", empty_below = htmltools::span(class = "suggestion", "Start")))
   expect_match(ui, "ca-chat-center", fixed = TRUE)
-  expect_match(ui, '<div class="ca-chat-empty-below">\s*<span class="suggestion">Start</span>')
+  expect_match(ui, '<div class="ca-chat-empty-below">\\s*<span class="suggestion">Start</span>')
   plain <- as.character(codeagent_chat_ui())
   expect_false(grepl("ca-chat-center", plain, fixed = TRUE))
   expect_false(grepl("ca-chat-empty-below", plain, fixed = TRUE))
