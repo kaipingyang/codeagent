@@ -210,8 +210,9 @@ Invisibly, a list with `state` (the session `reactiveValues`),
 `stream_task` (the `ExtendedTask`), `chat`, `settings` and, with
 `workspace`, `ws`:
 `ws$open(kind, content_id, title = NULL, reveal = TRUE)`,
-`ws$close(tab)`, `ws$focus(tab)`, `ws$pin(tab, pinned = TRUE)`, and the
-reactive reads `ws$active()` and `ws$tabs()`.
+`ws$close(tab)`, `ws$focus(tab)`, `ws$pin(tab, pinned = TRUE)`,
+`ws$retitle(tab, title)`, and the reactive reads `ws$active()` and
+`ws$tabs()`.
 
 ## Details
 
