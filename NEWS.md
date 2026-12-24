@@ -1,5 +1,11 @@
 # codeagent (development version)
 
+* The `"ios"` theme also styles the components in the iOS way: blue user
+  bubbles, chip tool rows and suggestion pills, text workspace tabs with a
+  blue underline, and interaction cards as sheets with grouped field cards,
+  green switches and a blue primary button. Colours are CSS variables
+  (`--ca-ios-*`); the page canvas stays `--ca-app-canvas-bg`.
+
 * Workspace tabs: when the strip cannot show every tab, a "+N more" button
   at its end lists them all (with a filter past 8 tabs); the active tab is
   scrolled into view. `ws$retitle(tab, title)` changes a tab's title.

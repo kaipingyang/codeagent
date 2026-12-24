@@ -365,3 +365,13 @@ test_that("styles and scripts live in files, not R strings", {
   for (name in c("ios", "aurora", "dsh"))
     expect_true(file.exists(.codeagent_theme_file(name)), info = name)
 })
+
+test_that("ios theme styles chat, workspace tabs and interaction cards", {
+  css <- paste(readLines(.codeagent_theme_file("ios")), collapse = "\n")
+  expect_match(css, "--ca-ios-blue: #007aff;", fixed = TRUE)
+  expect_match(css, ".shiny-chat-user-message", fixed = TRUE)
+  expect_match(css, ".ca-ws-tab.is-active", fixed = TRUE)
+  expect_match(css, ".ca-interaction-actions", fixed = TRUE)
+  # the page canvas stays a variable a host can override
+  expect_match(css, "var(--ca-app-canvas-bg", fixed = TRUE)
+})

@@ -44,3 +44,80 @@ shiny-chat-container .shiny-chat-suggestion-list .suggestion.shiny-chat-suggesti
 }
 .shiny-chat-page-sidebar-panel > .card { margin-bottom: 0; }
 .toolcard { --bs-body-bg: var(--ca-app-surface-bg); }
+
+/* ---- iOS components (LiveTFL v3 UI guide, 2026-12-24) ----
+ * Tokens as CSS variables so a host can change the canvas (e.g. a white page:
+ * --ca-app-canvas-bg: #fff) or the accent without touching the rules. */
+:root {
+  --ca-ios-blue: #007aff;
+  --ca-ios-blue-tint: #e8f4ff;
+  --ca-ios-blue-ink: #0066cc;
+  --ca-ios-ink: #1d1d1f;
+  --ca-ios-muted: #6e6e73;
+  --ca-ios-chip: #f2f2f7;
+  --ca-ios-line: rgba(60,60,67,.14);
+  --ca-ios-line-soft: rgba(0,0,0,.06);
+  --ca-ios-shadow-card: 0 1px 1px rgba(0,0,0,.04), 0 2px 8px rgba(0,0,0,.06), 0 8px 32px rgba(0,0,0,.04);
+  --ca-ios-shadow-sheet: 0 1px 1px rgba(0,0,0,.04), 0 2px 8px rgba(0,0,0,.06), 0 18px 48px rgba(0,0,0,.12);
+}
+
+/* chat: user bubble, assistant tool rows, starters / suggestions, composer */
+shiny-chat-container .shiny-chat-user-message .shiny-chat-message-content {
+  background: var(--ca-ios-blue); color: #fff; border-radius: 18px 18px 4px 18px;
+}
+shiny-chat-container .shiny-chat-user-message .shiny-chat-message-content a { color: #fff; text-decoration: underline; }
+shiny-chat-container .shiny-chat-tool-group__row {
+  background: var(--ca-ios-chip); border: 0; border-radius: 10px; padding: 6px 10px;
+}
+shiny-chat-container .shiny-chat-tool-group__row:hover { background: #e9e9ee; }
+shiny-chat-container .suggestion.ca-suggestion,
+.ca-chat-empty-below .suggestion {
+  background: var(--ca-ios-blue-tint); color: var(--ca-ios-blue-ink); border: 0;
+  border-radius: 999px; padding: 6px 13px; font-weight: 500; text-decoration: none;
+}
+shiny-chat-container .suggestion.ca-suggestion:hover,
+.ca-chat-empty-below .suggestion:hover { background: #d9ecff; }
+shiny-chat-container .shiny-chat-input {
+  border: 1px solid var(--ca-ios-line); border-radius: 14px; background: #fff;
+}
+shiny-chat-container .shiny-chat-input:focus-within { border-color: var(--ca-ios-blue); box-shadow: 0 0 0 3px rgba(0,122,255,.18); }
+shiny-chat-container .shiny-chat-btn-send:not([disabled]) { background: var(--ca-ios-blue); color: #fff; border-radius: 50%; }
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-input {
+  box-shadow: 0 6px 24px rgba(0,0,0,.07);
+}
+
+/* workspace: text tabs with a blue underline, "+N more" chip */
+.ca-ws-strip { gap: 0; padding: 4px 6px 0; border-bottom: 1px solid var(--ca-ios-line-soft); }
+.ca-ws-tab {
+  background: none !important; border-radius: 0; padding: 10px 12px 9px; min-width: 0;
+  color: var(--ca-ios-muted); font-weight: 500; border-bottom: 2px solid transparent;
+}
+.ca-ws-tab:hover { color: var(--ca-ios-ink); }
+.ca-ws-tab.is-active { color: var(--ca-ios-blue); border-bottom-color: var(--ca-ios-blue); font-weight: 600; }
+.ca-ws-more { top: 6px; border: 0; background: var(--ca-ios-chip); border-radius: 999px; box-shadow: none; }
+.ca-ws-menu { border-radius: 14px; box-shadow: var(--ca-ios-shadow-sheet); border: 1px solid var(--ca-ios-line-soft); }
+.ca-ws-pane > .ca-ws-pane-out > .card { border: 0; box-shadow: none; }
+
+/* interaction cards (forms, questions, approvals): a bottom sheet */
+#ca_interaction_ui .ca-interaction {
+  border: 0; border-radius: 18px; box-shadow: var(--ca-ios-shadow-sheet); background: #fff;
+}
+#ca_interaction_ui .ca-ia-handle::before { background: #e5e5ea; }
+#ca_interaction_ui .ca-interaction-title { font-size: 15px; font-weight: 600; color: var(--ca-ios-ink); }
+#ca_interaction_ui .ca-form-cell > .form-group,
+#ca_interaction_ui .ca-form-cell > .ca-grouping,
+#ca_interaction_ui .ca-q-card {
+  border: 1px solid var(--ca-ios-line); border-radius: 12px; padding: 10px 12px;
+}
+#ca_interaction_ui .ca-form-cell label.control-label,
+#ca_interaction_ui .ca-form-cell label.form-label {
+  font-size: 11.5px; font-weight: 600; color: var(--ca-ios-muted); text-transform: uppercase; letter-spacing: .3px;
+}
+#ca_interaction_ui .form-control, #ca_interaction_ui .selectize-input { border-radius: 9px; border-color: var(--ca-ios-line); }
+#ca_interaction_ui .form-check-input:checked { background-color: var(--ca-ios-blue); border-color: var(--ca-ios-blue); }
+#ca_interaction_ui .form-switch .form-check-input:checked { background-color: #34c759; border-color: #34c759; }
+#ca_interaction_ui .ca-interaction-actions { border-top: 1px solid var(--ca-ios-line-soft); }
+#ca_interaction_ui .ca-interaction-actions .btn { border-radius: 10px; font-weight: 600; }
+#ca_interaction_ui .ca-interaction-actions .btn-outline-secondary { border: 0; color: var(--ca-ios-ink); background: none; }
+#ca_interaction_ui .ca-interaction-actions .btn-primary { background: var(--ca-ios-blue); border-color: var(--ca-ios-blue); }
+.btn-primary { --bs-btn-bg: var(--ca-ios-blue); --bs-btn-border-color: var(--ca-ios-blue); }
