@@ -62,21 +62,26 @@ shiny-chat-container .shiny-chat-suggestion-list .suggestion.shiny-chat-suggesti
 }
 
 /* chat: user bubble, assistant tool rows, starters / suggestions, composer */
-shiny-chat-container .shiny-chat-user-message .shiny-chat-message-content {
-  background: var(--ca-ios-blue); color: #fff; border-radius: 18px 18px 4px 18px;
+/* shinychat paints the bubble on the message itself from these variables */
+shiny-chat-container {
+  --shiny-chat-user-message-bg: var(--ca-ios-blue);
+  --shiny-chat-user-message-border-radius: 18px 18px 4px 18px;
+  --shiny-chat-user-message-padding: .55rem .95rem;
 }
-shiny-chat-container .shiny-chat-user-message .shiny-chat-message-content a { color: #fff; text-decoration: underline; }
+shiny-chat-container .shiny-chat-user-message { color: #fff; }
+shiny-chat-container .shiny-chat-user-message a { color: #fff; text-decoration: underline; }
 shiny-chat-container .shiny-chat-tool-group__row {
   background: var(--ca-ios-chip); border: 0; border-radius: 10px; padding: 6px 10px;
 }
 shiny-chat-container .shiny-chat-tool-group__row:hover { background: #e9e9ee; }
-shiny-chat-container .suggestion.ca-suggestion,
+/* !important: the base suggestion rule (styles.css) uses it */
+shiny-chat-container span.suggestion.ca-suggestion,
 .ca-chat-empty-below .suggestion {
-  background: var(--ca-ios-blue-tint); color: var(--ca-ios-blue-ink); border: 0;
+  background: var(--ca-ios-blue-tint) !important; color: var(--ca-ios-blue-ink) !important; border: 0 !important;
   border-radius: 999px; padding: 6px 13px; font-weight: 500; text-decoration: none;
 }
 shiny-chat-container .suggestion.ca-suggestion:hover,
-.ca-chat-empty-below .suggestion:hover { background: #d9ecff; }
+.ca-chat-empty-below .suggestion:hover { background: #d9ecff !important; color: var(--ca-ios-blue-ink) !important; }
 shiny-chat-container .shiny-chat-input {
   border: 1px solid var(--ca-ios-line); border-radius: 14px; background: #fff;
 }
