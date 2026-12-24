@@ -317,3 +317,115 @@
   document.addEventListener("scroll", function (e) { if (e.target.classList && e.target.classList.contains("ca-ws-strip")) soon(); }, true);
   if (window.ResizeObserver) new ResizeObserver(soon).observe(document.documentElement);
 })();
+
+// codeagent_workspace_toggle_ui(): the workspace beside the chat, or hidden
+// (wide layouts) / a drawer over the chat (narrow ones). Classes on the
+// bslib sidebar layout that holds the workspace:
+//   ca-ws-chat-only  hidden by the user (wide)
+//   ca-ws-narrow     narrower than data-ca-narrow: the workspace is a drawer
+//   ca-ws-drawer     the drawer is open
+(function () {
+  "use strict";
+  if (window.__caWsToggle) return;
+  window.__caWsToggle = true;
+  var OPEN = '<path d="M15 3v18"/><path d="m8 9 3 3-3 3"/>';     // panel-right-open
+  var CLOSE = '<path d="M15 3v18"/><path d="m10 15-3-3 3-3"/>';  // panel-right-close
+
+  function wsEl(btn) { return document.getElementById(btn.getAttribute("data-ca-ws-toggle")); }
+  function layoutOf(btn) { var w = wsEl(btn); return w && w.closest(".bslib-sidebar-layout"); }
+  function visible(l) {
+    if (l.classList.contains("ca-ws-narrow")) return l.classList.contains("ca-ws-drawer");
+    return !l.classList.contains("ca-ws-chat-only");
+  }
+  function tabIds(btn) {
+    var w = wsEl(btn);
+    return w ? Array.prototype.map.call(w.querySelectorAll(".ca-ws-tab[data-pinned=false]"),
+                                        function (t) { return t.getAttribute("data-tab"); }) : [];
+  }
+  function refresh(btn) {
+    var l = layoutOf(btn); if (!l) return;
+    var shown = visible(l), narrow = l.classList.contains("ca-ws-narrow");
+    var label = shown ? (narrow ? "Close the workspace" : "Hide the workspace") : "Show the workspace";
+    btn.title = label; btn.setAttribute("aria-label", label);
+    btn.setAttribute("aria-pressed", shown ? "false" : "true");
+    var svg = btn.querySelector("svg");
+    if (svg) svg.innerHTML = '<rect width="18" height="18" x="3" y="3" rx="2"/>' + (shown ? CLOSE : OPEN);
+    if (shown) { btn.classList.remove("has-new"); btn.__seen = tabIds(btn); }
+  }
+  function openChat(l) {   // a collapsed chat opens before the workspace goes
+    if (l.classList.contains("sidebar-collapsed") && window.bslib && bslib.Sidebar) {
+      try { bslib.Sidebar.getInstance(l).toggle("open"); } catch (e) {}
+    }
+  }
+  function show(btn, on) {
+    var l = layoutOf(btn); if (!l) return;
+    if (l.classList.contains("ca-ws-narrow")) l.classList.toggle("ca-ws-drawer", on);
+    else { if (!on) openChat(l); l.classList.toggle("ca-ws-chat-only", !on); }
+    refresh(btn);
+    window.dispatchEvent(new Event("resize"));   // plots / iframes re-measure
+  }
+  function measure(btn) {
+    var l = layoutOf(btn); if (!l) return;
+    var narrow = l.getBoundingClientRect().width < (+btn.getAttribute("data-ca-narrow") || 840);
+    if (narrow !== l.classList.contains("ca-ws-narrow")) {
+      l.classList.toggle("ca-ws-narrow", narrow);
+      if (!narrow) l.classList.remove("ca-ws-drawer");
+      refresh(btn);
+    }
+    place(btn);
+  }
+  // next to the `near` element, in their common positioned container
+  function place(btn) {
+    var sel = btn.getAttribute("data-ca-near"); if (!sel) return;
+    var a = document.querySelector(sel), box = btn.offsetParent;
+    if (!a || !box || !a.offsetParent) { btn.classList.add("ca-ws-toggle-wait"); return; }
+    var r = a.getBoundingClientRect(), b = box.getBoundingClientRect();
+    btn.style.top = Math.round(r.top - b.top + (r.height - btn.offsetHeight) / 2) + "px";
+    btn.style.left = Math.round(r.right - b.left + 6) + "px";
+    btn.classList.remove("ca-ws-toggle-wait");
+  }
+  function drawerClose(btn) {   // the drawer's own close button
+    var w = wsEl(btn); if (!w || w.querySelector(".ca-ws-drawer-close")) return;
+    var x = document.createElement("button");
+    x.type = "button"; x.className = "ca-ws-drawer-close"; x.title = "Close the workspace (Esc)";
+    x.setAttribute("aria-label", "Close the workspace"); x.innerHTML = "&times;";
+    x.addEventListener("click", function () { show(btn, false); });
+    w.appendChild(x);
+  }
+  function setup(btn) {
+    if (btn.__caSetup) return; btn.__caSetup = true;
+    btn.__seen = tabIds(btn); btn.__chatClick = 0; btn.__active = null;
+    btn.addEventListener("click", function () { var l = layoutOf(btn); if (l) show(btn, !visible(l)); });
+    drawerClose(btn); measure(btn); refresh(btn);
+    var l = layoutOf(btn);
+    if (window.ResizeObserver && l) new ResizeObserver(function () { measure(btn); }).observe(l);
+    var w = wsEl(btn);
+    if (w && window.MutationObserver) new MutationObserver(function () {
+      var lay = layoutOf(btn); if (!lay) return;
+      var now = tabIds(btn), seen = btn.__seen || [];
+      if (!visible(lay) && now.some(function (id) { return seen.indexOf(id) < 0; })) btn.classList.add("has-new");
+      btn.__seen = now;
+      // a tool card opened in the chat switched the tab: show it
+      var t = w.querySelector(".ca-ws-tab.is-active"), a = t ? t.getAttribute("data-tab") : null;
+      if (a !== btn.__active && Date.now() - btn.__chatClick < 4000 && !visible(lay)) show(btn, true);
+      btn.__active = a;
+    }).observe(w, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  }
+  function scan() { document.querySelectorAll("[data-ca-ws-toggle]").forEach(function (b) { setup(b); place(b); }); }
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || e.target.closest(".ca-ws-toggle")) return;
+    var inChat = e.target.closest(".bslib-sidebar-layout > .sidebar");
+    if (inChat) document.querySelectorAll("[data-ca-ws-toggle]").forEach(function (b) { b.__chatClick = Date.now(); });
+  }, true);
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    document.querySelectorAll("[data-ca-ws-toggle]").forEach(function (b) {
+      var l = layoutOf(b); if (l && l.classList.contains("ca-ws-drawer")) show(b, false);
+    });
+  });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scan); else scan();
+  var pending = null;
+  new MutationObserver(function () { clearTimeout(pending); pending = setTimeout(scan, 120); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener("resize", function () { document.querySelectorAll("[data-ca-ws-toggle]").forEach(place); });
+})();

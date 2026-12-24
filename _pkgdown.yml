@@ -47,6 +47,7 @@ reference:
       - codeagent_workspace_ui
       - workspace_options
       - codeagent_workspace_kind
+      - codeagent_workspace_toggle_ui
       - codeagent_sessions_ui
       - codeagent_mode_ui
       - codeagent_head_assets
