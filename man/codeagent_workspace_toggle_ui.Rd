@@ -4,17 +4,10 @@
 \alias{codeagent_workspace_toggle_ui}
 \title{Show or hide the workspace beside the chat}
 \usage{
-codeagent_workspace_toggle_ui(id = "ca_ws", near = NULL, narrow = 840)
+codeagent_workspace_toggle_ui(id = "ca_ws", narrow = 840)
 }
 \arguments{
 \item{id}{The \code{\link[=codeagent_workspace_ui]{codeagent_workspace_ui()}} id.}
-
-\item{near}{Optional CSS selector of an element to sit next to (for example
-the chat's history button, \code{".shiny-chat-history-trigger"}). The button is
-positioned just right of it (absolutely, so put the button outside layouts
-whose spacing depends on their children, e.g. after the sidebar layout);
-it is hidden while that element is. Without \code{near} it stays where the
-host puts it.}
 
 \item{narrow}{Width (px) of the layout below which the workspace is a drawer.}
 }
@@ -22,22 +15,26 @@ host puts it.}
 An HTML tag.
 }
 \description{
-An icon button that switches a chat + workspace page between
-the two side by side and the chat alone, as an IDE side panel does. The
-page is a \code{\link[bslib:layout_sidebar]{bslib::layout_sidebar()}} with the chat in the sidebar and
-\code{\link[=codeagent_workspace_ui]{codeagent_workspace_ui()}} in the main area.
+Switches a chat + workspace page between the two side by side
+and the chat alone, as an IDE side panel does. The page is a
+\code{\link[bslib:layout_sidebar]{bslib::layout_sidebar()}} with the chat in the sidebar and
+\code{\link[=codeagent_workspace_ui]{codeagent_workspace_ui()}} in the main area; put this button after the
+layout (inside the sidebar it would change bslib's sidebar spacing).
 \itemize{
-\item Wide layouts: the button hides the workspace (the chat takes the whole
-width, centred) and shows it again. Opening a tool card in the chat
-shows the workspace on its tab.
-\item Layouts narrower than \code{narrow} px: the workspace is a drawer over the
-chat. The button opens it; the drawer's close button or Esc closes it.
+\item Side by side: a "Hide" button at the left of the workspace's tab
+strip gives the chat the whole width (centred).
+\item Hidden: this button sits in the chat's top-right corner (level with the
+chat's history button) and opens the workspace as a drawer over the
+chat. The drawer has "Dock" (back to side by side) and close (also Esc).
+Opening a tool card in the chat opens the drawer on its tab; a dot on
+the button says a new tab opened.
+\item Layouts narrower than \code{narrow} px always show the chat alone, with the
+workspace as the drawer (no "Dock").
 }
 
-While the workspace is not visible, a dot on the button says a new tab
-opened. The workspace stays in the page at zero width, so its previews do
-not reload. The choice is not kept between page loads.
+The workspace stays in the page at zero width, so its previews do not
+reload. The choice is not kept between page loads.
 }
 \examples{
-codeagent_workspace_toggle_ui(near = ".shiny-chat-history-trigger")
+codeagent_workspace_toggle_ui()
 }

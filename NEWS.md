@@ -1,10 +1,11 @@
 # codeagent (development version)
 
-* `codeagent_workspace_toggle_ui()`: an icon button (e.g. beside the chat's
-  history button, `near =`) that hides the workspace so the chat takes the
-  width, and shows it again; below `narrow` px the workspace is a drawer over
-  the chat (close button, Esc). A dot on the button marks a new tab while the
-  workspace is not visible; opening a tool card in the chat shows it.
+* `codeagent_workspace_toggle_ui()`: hide the workspace beside the chat (a
+  button at the left of its tab strip) so the chat takes the width; while
+  hidden, a button in the chat's top-right corner opens it as a drawer with
+  Dock (back to side by side) and close (Esc). Below `narrow` px the workspace
+  is always the drawer. A dot marks a new tab while it is not visible; opening
+  a tool card in the chat opens the drawer on it.
 
 * The `"ios"` theme also styles the components in the iOS way: blue user
   bubbles, chip tool rows and suggestion pills, text workspace tabs with a

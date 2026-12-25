@@ -782,31 +782,47 @@ shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) 
 .ca-ws-more-list .ca-ws-menu-item.is-active { font-weight: 600; }
 
 /* codeagent_workspace_toggle_ui(): the workspace beside the chat, hidden, or a drawer */
-.ca-ws-toggle { position: absolute; z-index: 6; display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; padding: 0; border-radius: 50%; cursor: pointer;
-  border: 1px solid var(--bs-border-color, #dee2e6); background: var(--bs-body-bg, #fff); color: var(--bs-secondary-color, #6c757d); }
-.ca-ws-toggle:not([data-ca-near]) { position: relative; }
-.ca-ws-toggle:hover, .ca-ws-toggle:focus-visible { color: var(--bs-body-color, #212529); background: var(--bs-tertiary-bg, #f8f9fa); }
-.ca-ws-toggle.ca-ws-toggle-wait { visibility: hidden; }
+.ca-ws-toggle, .ca-ws-hide { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+  padding: 0; border-radius: 50%; cursor: pointer; border: 1px solid var(--bs-border-color, #dee2e6);
+  background: var(--bs-body-bg, #fff); color: var(--bs-secondary-color, #6c757d); }
+.ca-ws-toggle:hover, .ca-ws-hide:hover, .ca-ws-toggle:focus-visible, .ca-ws-hide:focus-visible {
+  color: var(--bs-body-color, #212529); background: var(--bs-tertiary-bg, #f8f9fa); }
+.ca-ws-toggle { position: absolute; z-index: 6; }
+/* visibility, not display: a display:none button has no offsetParent to place it by */
+.ca-ws-toggle.ca-ws-toggle-off { visibility: hidden; pointer-events: none; }
 .ca-ws-toggle-dot { display: none; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%;
   background: #dc3545; box-shadow: 0 0 0 2px var(--bs-body-bg, #fff); }
 .ca-ws-toggle.has-new .ca-ws-toggle-dot { display: block; }
-.ca-ws-drawer-close { display: none; }
-/* chat alone: the chat takes the width (centred); the workspace stays mounted at zero width */
-.bslib-sidebar-layout.ca-ws-chat-only:not(.ca-ws-narrow),
-.bslib-sidebar-layout.ca-ws-narrow { --_sidebar-width: 100% !important; grid-template-columns: minmax(0, 1fr) 0 !important; column-gap: 0 !important; }
-.bslib-sidebar-layout.ca-ws-chat-only:not(.ca-ws-narrow) > :is(.collapse-toggle, .bslib-sidebar-resize-handle),
-.bslib-sidebar-layout.ca-ws-narrow > :is(.collapse-toggle, .bslib-sidebar-resize-handle) { display: none !important; }
-.bslib-sidebar-layout.ca-ws-chat-only:not(.ca-ws-narrow) > .main,
-.bslib-sidebar-layout.ca-ws-narrow:not(.ca-ws-drawer) > .main { visibility: hidden; padding: 0 !important; overflow: hidden; min-width: 0; }
-.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) > .sidebar shiny-chat-container { max-width: 1040px; margin-inline: auto; }
-/* narrow: the workspace as a drawer over the chat */
-.bslib-sidebar-layout.ca-ws-narrow { position: relative; }
-.bslib-sidebar-layout.ca-ws-narrow.ca-ws-drawer > .main { visibility: visible; position: absolute; z-index: 40; top: 0; right: 0; bottom: 0;
-  left: auto; width: min(92vw, 1200px) !important; max-width: none !important; padding: 2.4rem 1rem 1rem !important;
-  background: var(--bs-body-bg, #fff); box-shadow: -8px 0 24px rgba(0,0,0,.14); border-left: 1px solid var(--bs-border-color, #dee2e6); }
-.bslib-sidebar-layout.ca-ws-drawer .ca-ws-drawer-close { display: inline-flex; align-items: center; justify-content: center; position: absolute;
-  top: .4rem; right: .6rem; z-index: 2; width: 28px; height: 28px; border: 0; border-radius: 50%; font-size: 20px; line-height: 1;
-  background: transparent; color: var(--bs-secondary-color, #6c757d); cursor: pointer; }
-.bslib-sidebar-layout.ca-ws-drawer .ca-ws-drawer-close:hover { background: var(--bs-tertiary-bg, #f8f9fa); }
+/* "Hide" at the left of the tab strip, before the first tab */
 .ca-ws { position: relative; }
+.ca-ws-hide { position: absolute; left: 0; top: 2px; z-index: 3; width: 28px; height: 28px; }
+.ca-ws-has-hide .ca-ws-strip { padding-left: 36px; }
+.ca-ws-drawer-bar { display: none; }
+/* hidden: the chat takes the width (centred); the workspace stays mounted at zero width */
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) { --_sidebar-width: 100% !important;
+  grid-template-columns: minmax(0, 1fr) 0 !important; column-gap: 0 !important; position: relative; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) > :is(.collapse-toggle, .bslib-sidebar-resize-handle) { display: none !important; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow):not(.ca-ws-drawer) > .main { visibility: hidden; padding: 0 !important; overflow: hidden; min-width: 0; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) > .sidebar shiny-chat-container { max-width: 1040px; margin-inline: auto; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) .ca-ws-hide { display: none; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) .ca-ws-has-hide .ca-ws-strip { padding-left: 0; }
+/* the drawer over the chat */
+.bslib-sidebar-layout.ca-ws-drawer > .main { visibility: visible; position: absolute; z-index: 40; top: 0; right: 0; bottom: 0;
+  left: auto; width: min(92vw, 1200px) !important; max-width: none !important; padding: 1rem !important;
+  background: var(--bs-body-bg, #fff); box-shadow: -8px 0 24px rgba(0,0,0,.14); border-left: 1px solid var(--bs-border-color, #dee2e6); }
+.bslib-sidebar-layout.ca-ws-chat-only.ca-ws-drawer > .main { width: min(72vw, 1200px) !important; }
+/* Dock and close at the right end of the tab strip (inside the drawer: a host
+   may style the drawer's padding and overflow) */
+.bslib-sidebar-layout.ca-ws-drawer .ca-ws-drawer-bar { display: flex; align-items: center; gap: 4px; position: absolute;
+  top: 2px; right: 0; z-index: 3; background: var(--bs-body-bg, #fff); }
+.bslib-sidebar-layout.ca-ws-drawer .ca-ws-strip { padding-right: 110px; }
+.bslib-sidebar-layout.ca-ws-drawer .ca-ws-strip-out.has-more .ca-ws-strip { padding-right: 206px; }
+.bslib-sidebar-layout.ca-ws-drawer .ca-ws-more { right: 104px; }
+.bslib-sidebar-layout.ca-ws-narrow.ca-ws-drawer .ca-ws-strip { padding-right: 40px; }
+.bslib-sidebar-layout.ca-ws-narrow.ca-ws-drawer .ca-ws-strip-out.has-more .ca-ws-strip { padding-right: 136px; }
+.bslib-sidebar-layout.ca-ws-narrow.ca-ws-drawer .ca-ws-more { right: 36px; }
+.ca-ws-drawer-bar button { display: inline-flex; align-items: center; gap: 4px; height: 28px; border: 0; border-radius: 14px;
+  background: transparent; color: var(--bs-secondary-color, #6c757d); cursor: pointer; padding: 0 8px; font-size: .8rem; }
+.ca-ws-drawer-bar button:hover { background: var(--bs-tertiary-bg, #f8f9fa); color: var(--bs-body-color, #212529); }
+.ca-ws-drawer-close { font-size: 20px !important; width: 28px; justify-content: center; padding: 0 !important; }
+.bslib-sidebar-layout.ca-ws-narrow .ca-ws-drawer-dock { display: none; }
