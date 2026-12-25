@@ -1234,7 +1234,7 @@ body .shiny-chat-composer:has(> .shiny-chat-input-toolbar) {
    + / permission ... model / voice / send). */
 body .shiny-chat-composer:has(> .shiny-chat-input-toolbar) :is(
   .shiny-chat-input, .shiny-chat-input-dropzone, .shiny-chat-input-toolbar,
-  .ca-dsh-composer-toolbar) {
+  .ca-dsh-composer-toolbar, .ca-voice-toolbar) {
   display: contents;
 }
 body .shiny-chat-composer:has(> .shiny-chat-input-toolbar) #chat_user_input {
@@ -1285,6 +1285,8 @@ body .ca-dsh-composer-toolbar select {
 }
 /* No model picker (single model): the voice button takes the push to the right. */
 body .ca-dsh-composer-toolbar:not(:has(#model_select)) .ca-dsh-voice-btn { margin-left: auto; }
+/* codeagent_chat_ui(voice = TRUE): the voice row is the microphone alone */
+body .ca-voice-toolbar .ca-dsh-voice-btn { margin-left: auto; width: 34px; height: 34px; }
 @media (hover: hover) {
   body .ca-dsh-composer-toolbar .bslib-toolbar-input-select:hover {
     background: var(--ca-dsh-bg-hover);

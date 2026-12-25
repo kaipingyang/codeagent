@@ -10,7 +10,8 @@ codeagent_chat_ui(
   footer = NULL,
   history = FALSE,
   empty_layout = c("bottom", "center"),
-  empty_below = NULL
+  empty_below = NULL,
+  voice = FALSE
 )
 }
 \arguments{
@@ -34,6 +35,12 @@ bottom. Needs \code{\link[=codeagent_head_assets]{codeagent_head_assets()}}.}
 \item{empty_below}{Optional UI shown under the input only while the
 conversation is empty (e.g. starter suggestions: elements with class
 \code{suggestion} are sent when clicked, as in a greeting).}
+
+\item{voice}{\code{TRUE} adds a microphone button to the input row. It uses the
+browser's own speech recognition (Web Speech API: Chrome and Edge send
+the audio to their vendor's recognition service); the words it hears are
+added to the input, not sent. Browsers without speech recognition do not
+show the button. Pair it with \code{\link[=codeagent_server]{codeagent_server()}}, which fills the input.}
 }
 \value{
 A Shiny tag.

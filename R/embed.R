@@ -35,12 +35,19 @@
 #' @param empty_below Optional UI shown under the input only while the
 #'   conversation is empty (e.g. starter suggestions: elements with class
 #'   `suggestion` are sent when clicked, as in a greeting).
+#' @param voice `TRUE` adds a microphone button to the input row. It uses the
+#'   browser's own speech recognition (Web Speech API: Chrome and Edge send
+#'   the audio to their vendor's recognition service); the words it hears are
+#'   added to the input, not sent. Browsers without speech recognition do not
+#'   show the button. Pair it with [codeagent_server()], which fills the input.
 #' @return A Shiny tag.
 #' @seealso [codeagent_server()], [codeagent_canvas_ui()]
 #' @export
 codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FALSE,
-                              empty_layout = c("bottom", "center"), empty_below = NULL) {
+                              empty_layout = c("bottom", "center"), empty_below = NULL,
+                              voice = FALSE) {
   empty_layout <- match.arg(empty_layout)
+  stopifnot(is.logical(voice), length(voice) == 1L, !is.na(voice))
   args <- list(
     id            = "chat",
     fill          = TRUE,
@@ -60,6 +67,13 @@ codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FAL
   }
   extra <- list(...)
   extra$id <- NULL
+  # Voice: a microphone in the input row (inst/www/voice.js); the text it
+  # hears goes into the input, not sent (codeagent_server() handles it).
+  if (isTRUE(voice)) {
+    mic <- .voice_button_ui("btn ca-voice-btn ca-dsh-voice-btn")
+    extra$toolbar_input <- if (is.null(extra$toolbar_input)) bslib::toolbar(class = "ca-voice-toolbar", mic)
+      else htmltools::tagList(extra$toolbar_input, mic)
+  }
   ui <- do.call(shinychat::chat_ui, utils::modifyList(args, extra))
   if (identical(empty_layout, "center")) ui <- htmltools::tagAppendAttributes(ui, class = "ca-chat-center")
   ui
@@ -376,6 +390,7 @@ codeagent_server <- function(input, output, session, client, tools = list(),
   if (!is.null(modes))
     .serve_host_modes(input, client$chat, core, modes)
   if (!is.null(themes)) .serve_host_themes(input, session, themes, on_theme)
+  .serve_voice_text(input, session)   # codeagent_chat_ui(voice = TRUE)
   ws <- NULL
   if (!is.null(workspace))
     ws <- .workspace_server(input, output, session, core$state, workspace,

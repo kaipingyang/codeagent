@@ -34,6 +34,24 @@
   border-color: var(--bs-danger, #dc3545) !important;
   color: var(--bs-danger, #dc3545) !important;
 }
+/* codeagent_chat_ui(voice = TRUE): microphone in the input row */
+html.ca-no-voice #ca_voice_btn { display: none !important; }
+/* shinychat puts toolbar_input under the text; the microphone sits inside the
+   input instead, left of send (send is absolute at the input's bottom right) */
+.shiny-chat-composer:has(.ca-voice-toolbar) { position: relative; }
+.shiny-chat-input-toolbar:has(> .ca-voice-toolbar) { position: absolute; right: calc(var(--_input-control-inset, 8px) + 32px);
+  bottom: calc(var(--_input-control-inset, 8px) - 2px); margin: 0; padding: 0; z-index: 2; }
+.shiny-chat-composer:has(.ca-voice-toolbar) .tiptap { padding-right: 68px !important; }
+.ca-voice-toolbar { gap: 0; margin: 0; }
+.ca-voice-btn { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--bs-secondary-color, #6c757d); }
+.ca-voice-btn:hover { background: var(--bs-tertiary-bg, #f1f3f5); color: var(--bs-body-color, #212529); }
+.ca-voice-btn.is-recording { background: color-mix(in srgb, var(--bs-danger, #dc3545) 14%, transparent) !important;
+  animation: ca-voice-pulse 1.2s ease-in-out infinite; }
+@keyframes ca-voice-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bs-danger, #dc3545) 45%, transparent); }
+  50% { box-shadow: 0 0 0 6px transparent; } }
+@media (prefers-reduced-motion: reduce) { .ca-voice-btn.is-recording { animation: none; } }
 
 /* shinychat centers the composer beside an empty-state greeting. codeagent's
    voice/server-file actions live in the footer, so keep the composer directly

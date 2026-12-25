@@ -28,17 +28,25 @@ server_skills <- function(input, output, session, cwd, pinned_skills) {
   # pickerInput-based selector was removed -- archived under
   # inst/experiments/pickerinput_skill_selector/.
 
-  # Voice -> append to chat textarea
+  .serve_voice_text(input, session)
+}
+
+# Voice (inst/www/voice.js -> input$ca_voice_text): the recognised words are
+# added to the chat input, never sent (the user sends, through the input gate).
+.serve_voice_text <- function(input, session) {
   shiny::observeEvent(input$ca_voice_text, {
-    shiny::req(input$ca_voice_text$final)
-    shiny::req(nzchar(input$ca_voice_text$text))
-    current <- shiny::isolate(input$chat_user_input) %||% ""
+    v <- input$ca_voice_text
+    shiny::req(isTRUE(v$final), is.character(v$text), nzchar(trimws(v$text)))
+    current <- shiny::isolate(input$chat_user_input)
+    current <- if (is.character(current) && length(current) == 1L) current else ""
     shinychat::update_chat_user_input(
       "chat",
-      value   = trimws(paste(trimws(current), input$ca_voice_text$text)),
+      value   = .voice_append(current, v$text),
       focus   = TRUE,
       submit  = FALSE,
       session = session
     )
   })
 }
+
+.voice_append <- function(current, heard) trimws(paste(trimws(current %||% ""), trimws(heard)))

@@ -1,5 +1,11 @@
 # codeagent (development version)
 
+* `codeagent_chat_ui(voice = TRUE)`: a microphone in the input row using the
+  browser's speech recognition (Web Speech API; Chrome / Edge send the audio
+  to their vendor's service). The words go into the input, never sent; hidden
+  where the browser has no speech recognition. `codeagent_server()` fills the
+  input (shared with the full app's voice button).
+
 * `codeagent_workspace_toggle_ui()`: hide the workspace beside the chat (a
   button at the left of its tab strip) so the chat takes the width; while
   hidden, a button in the chat's top-right corner opens it as a drawer with
