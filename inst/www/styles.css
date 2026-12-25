@@ -39,9 +39,9 @@ html.ca-no-voice #ca_voice_btn { display: none !important; }
 /* shinychat puts toolbar_input under the text; the microphone sits inside the
    input instead, left of send (send is absolute at the input's bottom right) */
 .shiny-chat-composer:has(.ca-voice-toolbar) { position: relative; }
-.shiny-chat-input-toolbar:has(> .ca-voice-toolbar) { position: absolute; right: calc(var(--_input-control-inset, 8px) + 32px);
+.shiny-chat-input-toolbar:has(> .ca-voice-toolbar) { position: absolute; right: calc(var(--_input-control-inset, 8px) + 44px);
   bottom: calc(var(--_input-control-inset, 8px) - 2px); margin: 0; padding: 0; z-index: 2; }
-.shiny-chat-composer:has(.ca-voice-toolbar) .tiptap { padding-right: 68px !important; }
+.shiny-chat-composer:has(.ca-voice-toolbar) .tiptap { padding-right: 80px !important; }
 .ca-voice-toolbar { gap: 0; margin: 0; }
 .ca-voice-btn { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;

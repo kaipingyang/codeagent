@@ -1286,7 +1286,7 @@ body .ca-dsh-composer-toolbar select {
 /* No model picker (single model): the voice button takes the push to the right. */
 body .ca-dsh-composer-toolbar:not(:has(#model_select)) .ca-dsh-voice-btn { margin-left: auto; }
 /* codeagent_chat_ui(voice = TRUE): the voice row is the microphone alone */
-body .ca-voice-toolbar .ca-dsh-voice-btn { margin-left: auto; width: 34px; height: 34px; }
+body .ca-voice-toolbar .ca-dsh-voice-btn { margin-left: auto; margin-right: 10px; width: 34px; height: 34px; }
 @media (hover: hover) {
   body .ca-dsh-composer-toolbar .bslib-toolbar-input-select:hover {
     background: var(--ca-dsh-bg-hover);
