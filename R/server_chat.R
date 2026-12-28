@@ -420,6 +420,8 @@ server_chat <- function(input, output, session, chat, settings,
             return(.settle_as(show("Not sent: you chose not to send the table to the model."),
                               "blocked"))
           }
+          # the user confirmed: the history may now keep the message as sent
+          .history_mark_sent(chat, user_contents)
           note(.input_gate_user_note(list(action = "redact", sources = ig$sources)))
           continue_after_host(ig$input %||% actual_input)
         },

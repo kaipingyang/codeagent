@@ -480,28 +480,76 @@ NULL
 .HISTORY_V1_BACKUP <- "v1_backup"
 .HISTORY_V1_FILES <- c("record.json", "turns.jsonl", "ui.jsonl")
 .HISTORY_BLOCKED_TEXT <- "[Not stored: this message was blocked by the Data Shield (subject identifiers).]"
+.HISTORY_HELD_TEXT <- paste("[Not stored: this message looked like a table of results;",
+                            "the Data Shield held it and it was not sent to the model.]")
+
+# Messages the user confirmed in the input gate's question card ("Send it to
+# the model"), by text hash, on the session's Chat. Until a held message is
+# confirmed the store keeps the placeholder; once it is, the next write keeps
+# what the model got.
+.history_sent_registry <- function(chat) {
+  if (!is.environment(chat)) return(NULL)
+  reg <- tryCatch(attr(chat, "codeagent_history_sent", exact = TRUE), error = function(e) NULL)
+  if (is.environment(reg)) return(reg)
+  reg <- new.env(parent = emptyenv())
+  ok <- tryCatch({ attr(chat, "codeagent_history_sent") <- reg; TRUE }, error = function(e) FALSE)
+  if (isTRUE(ok)) reg else NULL
+}
+
+# Record that the texts of `input` (a string, or a contents list) were sent to
+# the model after the user confirmed them.
+.history_mark_sent <- function(chat, input) {
+  reg <- .history_sent_registry(chat)
+  if (is.null(reg)) return(invisible(FALSE))
+  els <- if (is.list(input)) input else list(input)
+  for (el in els) {
+    txt <- if (is.character(el)) el else tryCatch(.input_gate_content_text(el), error = function(e) "")
+    if (is.character(txt) && length(txt) == 1L && nzchar(txt))
+      assign(rlang::hash(txt), TRUE, envir = reg)
+  }
+  invisible(TRUE)
+}
 
 # function(text) -> the text the store may keep, for the session's Data
 # Shield; NULL without a shield. The gate's own decision, recomputed on the
 # stored text (shinychat records a message when it is admitted, before the
 # gate runs): subject identifiers -> a placeholder (the message was blocked
-# and never sent); other protected values -> the redacted text the model got.
-# A scan error stores the placeholder (fail closed). Cached per text.
+# and never sent); under shield_prompt("block") any protected value -> the
+# placeholder; under "ask" a pasted table of results -> a placeholder until the
+# user confirms sending it (.history_mark_sent()), so a table the user chose
+# not to send is never stored; other protected values -> the redacted text the
+# model got. A scan error stores the placeholder (fail closed). The scan is
+# cached per text; the confirmation is looked up on every write.
 .history_scrubber <- function(settings, chat) {
   cache <- new.env(parent = emptyenv())
   function(text) {
     shield <- .input_gate_shield(settings, chat)
     if (is.null(shield) || !is.character(text) || length(text) != 1L || !nzchar(text))
       return(text)
+    policy <- settings$data_shield_prompt_on_fail %||%
+      tryCatch(shield$prompt_on_fail(), error = function(e) NULL) %||% "redact"
     key <- rlang::hash(text)
-    if (!is.null(cache[[key]])) return(cache[[key]])
-    r <- tryCatch(shield$scan_prompt(text, on_fail = "redact", on_progress = NULL,
-                                     scanners = c("regex", "value_match")),
-                  error = function(e) NULL)
-    out <- if (is.null(r) || isTRUE(r$identifier)) .HISTORY_BLOCKED_TEXT
-           else if (is.character(r$text) && length(r$text) == 1L) r$text
-           else .HISTORY_BLOCKED_TEXT
-    assign(key, out, envir = cache)
+    out <- cache[[key]]
+    if (is.null(out)) {
+      r <- tryCatch(shield$scan_prompt(text, on_fail = "redact", on_progress = NULL,
+                                       scanners = c("regex", "value_match")),
+                    error = function(e) NULL)
+      out <- if (is.null(r) || isTRUE(r$identifier)) .HISTORY_BLOCKED_TEXT
+             else if (identical(policy, "block") && !identical(r$action %||% "pass", "pass"))
+               .HISTORY_BLOCKED_TEXT
+             else if (is.character(r$text) && length(r$text) == 1L) r$text
+             else .HISTORY_BLOCKED_TEXT
+      assign(key, out, envir = cache)
+    }
+    # a pasted table the user has not (yet) confirmed sending: not stored. Only
+    # where the gate can ask (a Shiny session); without a question card the
+    # gate sends it on.
+    if (!identical(out, .HISTORY_BLOCKED_TEXT) && identical(policy, "ask") &&
+        is.function(settings$shiny_ask_question_fn) &&
+        !is.null(tryCatch(.input_gate_table(text), error = function(e) "?"))) {
+      reg <- .history_sent_registry(chat)
+      if (is.null(reg) || is.null(reg[[key]])) return(.HISTORY_HELD_TEXT)
+    }
     out
   }
 }
@@ -521,6 +569,133 @@ NULL
       if (is.character(txt) && length(txt) == 1L)
         record$nodes[[id]]$input$segments[[k]]$content <- scrub(txt)
     }
+  }
+  record
+}
+
+# ---- recorded turns that can be read back --------------------------------
+# shinychat stores each recorded model turn with jsonlite::serializeJSON(). A
+# turn holding a weak reference or an external pointer, or a call whose text
+# has one (a tool error's stack trace: "rlang::wref_key(<weak reference>)"),
+# is written but cannot be read back: shinychat then drops the line ("Skipping
+# malformed JSONL line") and those turns are lost. Before a write, a turn that
+# does not survive the round trip is repaired: stack traces and source
+# references are dropped, and weak references, external pointers and calls
+# that do not parse become NULL. A turn that round-trips is written unchanged.
+
+.HISTORY_DROP_ATTRS <- c("stack.trace", "srcref", "srcfile", "wholeSrcref", "trace")
+
+.history_parses <- function(code) {
+  isTRUE(tryCatch({ parse(text = code, keep.source = FALSE); TRUE }, error = function(e) FALSE))
+}
+
+.history_roundtrips <- function(x) {
+  isTRUE(tryCatch({
+    j <- suppressWarnings(jsonlite::serializeJSON(x, digits = 17))
+    jsonlite::unserializeJSON(j)
+    TRUE
+  }, error = function(e) FALSE))
+}
+
+# Every write re-sends the conversation's turns; the check is remembered per
+# text (by hash) so each turn is decoded once per process.
+.history_json_ok <- new.env(parent = emptyenv())
+
+.history_json_roundtrips <- function(json) {
+  key <- rlang::hash(json)
+  hit <- .history_json_ok[[key]]
+  if (!is.null(hit)) return(hit)
+  ok <- isTRUE(tryCatch({ jsonlite::unserializeJSON(json); TRUE }, error = function(e) FALSE))
+  if (length(ls(.history_json_ok, all.names = TRUE)) > 5000L)
+    rm(list = ls(.history_json_ok, all.names = TRUE), envir = .history_json_ok)
+  assign(key, ok, envir = .history_json_ok)
+  ok
+}
+
+# An R object without what cannot be serialized and read back.
+.history_safe_object <- function(x, depth = 0L) {
+  if (depth > 200L) return(NULL)
+  if (typeof(x) %in% c("weakref", "externalptr")) return(NULL)
+  if (is.language(x) && !is.symbol(x)) {
+    code <- tryCatch(paste(deparse(x, width.cutoff = 500L), collapse = "\n"), error = function(e) "")
+    if (!.history_parses(code)) return(NULL)
+  }
+  if (is.environment(x)) return(x)
+  for (a in intersect(names(attributes(x)), .HISTORY_DROP_ATTRS)) attr(x, a) <- NULL
+  if (is.list(x) || is.pairlist(x)) {
+    for (i in seq_along(x)) {
+      v <- .history_safe_object(x[[i]], depth + 1L)
+      if (is.null(v)) x[i] <- list(NULL) else x[[i]] <- v
+    }
+  }
+  at <- attributes(x)
+  for (a in setdiff(names(at), c("names", "class", "dim", "dimnames", "row.names", "levels"))) {
+    v <- .history_safe_object(at[[a]], depth + 1L)
+    attr(x, a) <- v
+  }
+  x
+}
+
+# The same repair on serializeJSON() text that does not read back.
+.history_safe_json_node <- function(x, depth = 0L) {
+  if (!is.list(x) || is.null(x$type) || depth > 400L) return(x)
+  null_node <- list(type = "NULL", attributes = stats::setNames(list(), character(0)),
+                    value = stats::setNames(list(), character(0)))
+  if (x$type %in% c("weakref", "externalptr")) return(null_node)
+  if (identical(x$type, "language") &&
+      !.history_parses(paste(unlist(x$value), collapse = "\n"))) return(null_node)
+  if (is.list(x$attributes)) {
+    keep <- setdiff(names(x$attributes), .HISTORY_DROP_ATTRS)
+    attrs <- x$attributes[keep]
+    if (!length(attrs)) attrs <- stats::setNames(list(), character(0))
+    for (k in names(attrs)) attrs[[k]] <- .history_safe_json_node(attrs[[k]], depth + 1L)
+    x$attributes <- attrs
+  }
+  if (is.list(x$value) && x$type %in% c("list", "pairlist", "S4", "closure", "environment"))
+    for (i in seq_along(x$value)) {
+      v <- .history_safe_json_node(x$value[[i]], depth + 1L)
+      if (!is.null(v)) x$value[[i]] <- v
+    }
+  x
+}
+
+.history_safe_turn_json <- function(json) {
+  if (.history_json_roundtrips(json)) return(json)
+  tree <- tryCatch(jsonlite::fromJSON(json, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(tree)) return(json)
+  fixed <- tryCatch(as.character(jsonlite::toJSON(.history_safe_json_node(tree), auto_unbox = TRUE,
+                                                   digits = NA, null = "null", na = "null")),
+                    error = function(e) NULL)
+  if (is.null(fixed) || !.history_json_roundtrips(fixed)) return(json)
+  # written the way shinychat writes a turn
+  obj <- jsonlite::unserializeJSON(fixed)
+  as.character(jsonlite::serializeJSON(obj, digits = 17))
+}
+
+.history_safe_turn <- function(turn) {
+  if (is.character(turn) && length(turn) == 1L) return(.history_safe_turn_json(turn))
+  if (!is.list(turn) || .history_roundtrips(turn)) return(turn)
+  .history_safe_object(turn)
+}
+
+# The record with every recorded model turn readable back (schema 2:
+# nodes[[id]]$state[["shinychat:turns"]]$data; schema 1: nodes[[id]]$turns).
+.history_safe_record <- function(record) {
+  if (!is.list(record) || !is.list(record$nodes)) return(record)
+  for (id in names(record$nodes)) {
+    node <- record$nodes[[id]]
+    if (!is.list(node)) next
+    st <- node$state[["shinychat:turns"]]
+    if (is.list(st) && is.list(st$data) && length(st$data))
+      for (k in seq_along(st$data)) {
+        v <- .history_safe_turn(st$data[[k]])
+        if (!is.null(v)) record$nodes[[id]]$state[["shinychat:turns"]]$data[[k]] <- v
+      }
+    if (is.list(node$turns) && length(node$turns))
+      for (k in seq_along(node$turns)) {
+        v <- .history_safe_turn(node$turns[[k]])
+        if (!is.null(v)) record$nodes[[id]]$turns[[k]] <- v
+      }
   }
   record
 }
@@ -612,6 +787,7 @@ NULL
     # as schema 2 (codeagent_history_restore_v1() puts them back).
     put = function(partition, record) {
       record <- .history_scrub_record(record, self$scrub)
+      record <- .history_safe_record(record)
       .history_backup_v1(self$inner, partition, record)
       self$inner$put(partition, record)
     },

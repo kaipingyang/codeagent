@@ -13,6 +13,17 @@
   protected values as the redacted text the model got (titles too).
   shinychat records a message when it is admitted, before the gate runs, so
   every write passes the same scan.
+* A message the input gate held for confirmation (a pasted table of results,
+  `shield_prompt("ask")`) is stored as a placeholder until the user chooses
+  "Send it to the model"; one the user chose not to send is never stored.
+  Under `shield_prompt("block")` any message with a protected value is stored
+  as the placeholder.
+* A recorded model turn that `jsonlite::unserializeJSON()` could not read back
+  (a weak reference, an external pointer, or a call naming one, as in a tool
+  error's stack trace) is repaired before it is written: stack traces and
+  source references are dropped and those values become `NULL`. Before, the
+  turn was written as an unreadable line and dropped on the next read. Turns
+  that read back are written unchanged.
 
 * The `dsh` layout no longer logs "There is no tabsetPanel ... with id equal to
   'main_tab'" in the browser console when the canvas is not available (e.g.

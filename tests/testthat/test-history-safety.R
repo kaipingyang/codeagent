@@ -143,3 +143,123 @@ test_that("without a shield the store keeps messages as typed", {
   store$put(part, v2_record("c1", "subject BGB-001-0007"))
   expect_identical(inner$get(part, "c1")$title, "subject BGB-001-0007")
 })
+
+ask_settings <- function(policy = "ask") {
+  sh <- DataShield$new(strategies = list(shield_egress(max_rows = 0L), shield_regex(),
+                                         shield_prompt(policy)))
+  sh$register_data(data.frame(USUBJID = sprintf("BGB-001-%04d", 1:50),
+                              AGE = 30 + (1:50 %% 40), stringsAsFactors = FALSE), name = "adsl")
+  list(data_shield_engine = sh, shiny_ask_question_fn = function(...) NULL)
+}
+
+record_text <- function(inner, part, id)
+  paste(readLines(file.path(.history_conversation_dir(inner, part, id), "record.json")), collapse = "\n")
+
+test_that("a pasted table is stored only once the user chose to send it", {
+  table <- paste("Mono\t18\t50.0\nCombo\t20\t52.6\nTotal\t38\t51.3",
+                 "Male\t9 (50.0)\t12 (60.0)\nFemale\t9 (50.0)\t8 (40.0)", sep = "\n")
+  expect_false(is.null(.input_gate_table(table)))                  # the gate asks for it
+  dir <- withr::local_tempdir()
+  inner <- shinychat::FileConversationStore$new(dir = dir)
+  part <- sc("conversation_partition")("chat", "u1")
+  chat <- new.env()
+  store <- .HistoryRepairStore$new(inner, scrub = .history_scrubber(ask_settings(), chat))
+
+  # admitted, question card open (or the user chose "Don't send"): not stored
+  store$put(part, v2_record("c_tab", table, title = "a table"))
+  raw <- record_text(inner, part, "c_tab")
+  expect_false(grepl("Mono", raw, fixed = TRUE))
+  expect_true(grepl("was not sent to the model", raw, fixed = TRUE))
+  # "Send it to the model": the next write keeps the message as sent
+  .history_mark_sent(chat, list(table))
+  store$put(part, v2_record("c_tab", table, title = "a table"))
+  got <- inner$get(part, "c_tab")
+  expect_identical(got$nodes$n_0001$input$segments[[1]]$content, table)
+
+  # another session's confirmation does not count for this one
+  store2 <- .HistoryRepairStore$new(inner, scrub = .history_scrubber(ask_settings(), new.env()))
+  store2$put(part, v2_record("c_tab2", table, title = "t"))
+  expect_false(grepl("Mono", record_text(inner, part, "c_tab2"), fixed = TRUE))
+
+  # without a question card (no Shiny session) the gate sends it on: stored
+  st <- ask_settings(); st$shiny_ask_question_fn <- NULL
+  store3 <- .HistoryRepairStore$new(inner, scrub = .history_scrubber(st, new.env()))
+  store3$put(part, v2_record("c_tab3", table, title = "t"))
+  expect_identical(inner$get(part, "c_tab3")$nodes$n_0001$input$segments[[1]]$content, table)
+})
+
+test_that("under shield_prompt('block') a message with a protected value is not stored", {
+  dir <- withr::local_tempdir()
+  inner <- shinychat::FileConversationStore$new(dir = dir)
+  part <- sc("conversation_partition")("chat", "u1")
+  store <- .HistoryRepairStore$new(inner, scrub = .history_scrubber(ask_settings("block"), new.env()))
+  store$put(part, v2_record("c_b", "email me at foo@bar.com thanks"))
+  raw <- record_text(inner, part, "c_b")
+  expect_false(grepl("email me at", raw, fixed = TRUE))
+  expect_true(grepl("blocked by the Data Shield", raw, fixed = TRUE))
+})
+
+# A recorded model turn holding what serializeJSON() cannot read back: a weak
+# reference, an external pointer and a call that names one (a tool error's
+# stack trace), plus an environment.
+bad_turn <- function() {
+  e <- new.env()
+  req <- ellmer::ContentToolRequest(id = "t1", name = "RunR", arguments = list(code = "1"))
+  rec <- ellmer::contents_record(ellmer::UserTurn(list(
+    ellmer::ContentToolResult(value = "done", request = req))))
+  rec$props$contents[[1]]$props$extra <- list(
+    weak = rlang::new_weakref(e), ptr = new("externalptr"), env = e,
+    call = substitute(evalq(envir = rlang::wref_key(w)), list(w = rlang::new_weakref(e))))
+  rec
+}
+
+v2_with_turns <- function(id, turns) {
+  r <- v2_record(id)
+  r$nodes$n_0001$state <- list(`shinychat:turns` = list(kind = "shinychat:turns", version = 1L,
+                                                        mode = "snapshot", data = turns))
+  r
+}
+
+test_that("a recorded turn that would not read back is repaired before it is written", {
+  rec <- bad_turn()
+  json <- suppressWarnings(as.character(jsonlite::serializeJSON(rec, digits = 17)))
+  expect_false(.history_json_roundtrips(json))                     # as shinychat would write it
+  dir <- withr::local_tempdir()
+  inner <- shinychat::FileConversationStore$new(dir = dir)
+  part <- sc("conversation_partition")("chat", "u1")
+  store <- .HistoryRepairStore$new(inner)
+
+  # schema 2: the turn as shinychat encodes it (text)
+  store$put(part, v2_with_turns("c_t2", list(json)))
+  got <- expect_no_warning(inner$get(part, "c_t2"))
+  data <- got$nodes$n_0001$state[["shinychat:turns"]]$data
+  expect_length(data, 1L)
+  turn <- ellmer::contents_replay(jsonlite::unserializeJSON(data[[1]]))
+  expect_identical(turn@contents[[1]]@value, "done")                 # the turn is kept
+
+  # schema 1: the turn as a list, one line per turn in turns.jsonl
+  v1 <- list(schema_version = 1L, id = "c_t1", title = "t", title_source = NULL,
+             response_count = 1L, created_at = "2026-12-01T00:00:00Z",
+             updated_at = "2026-12-01T00:00:00Z", client_info = list(provider = "x", model = "y"),
+             current_leaf = "n_0001",
+             nodes = list(n_0001 = list(parent = NULL, children = list(), turns = list(rec),
+                                        selected_child = NULL)),
+             values = list(), bookmark_state_id = NULL)
+  suppressWarnings(store$put(part, v1))
+  got1 <- expect_no_warning(inner$get(part, "c_t1"))
+  expect_length(got1$nodes$n_0001$turns, 1L)
+})
+
+test_that("a conversation whose turns read back is written exactly as before", {
+  good <- as.character(jsonlite::serializeJSON(ellmer::contents_record(
+    ellmer::UserTurn(list(ellmer::ContentText("Generate t_dm")))), digits = 17))
+  d1 <- withr::local_tempdir(); d2 <- withr::local_tempdir()
+  part <- sc("conversation_partition")("chat", "u1")
+  plain <- shinychat::FileConversationStore$new(dir = d1)
+  wrapped <- .HistoryRepairStore$new(shinychat::FileConversationStore$new(dir = d2))
+  plain$put(part, v2_with_turns("c_ok", list(good)))
+  wrapped$put(part, v2_with_turns("c_ok", list(good)))
+  f1 <- file.path(.history_conversation_dir(plain, part, "c_ok"), "record.json")
+  f2 <- file.path(.history_conversation_dir(wrapped$inner, part, "c_ok"), "record.json")
+  expect_identical(unname(tools::md5sum(f1)), unname(tools::md5sum(f2)))
+})
