@@ -348,3 +348,19 @@ test_that("what the unfinished-reply hint relies on", {
     expect_match(src(f), "private$send_navigation_update(", fixed = TRUE, info = m)
   }
 })
+
+test_that("history safety: the FileConversationStore internals the v1 backup relies on", {
+  # .history_conversation_dir() / .history_backup_v1() / .history_get_noting_lost()
+  skip_if_old_shinychat()
+  src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
+  fcs <- shinychat::FileConversationStore
+  expect_true(is.function(fcs$private_methods$partition_dir))
+  expect_identical(names(formals(sc("safe_conv_path"))), c("scope_dir", "conv_id"))
+  put <- src(fcs$public_methods$put)
+  # the rewrite this backs up: a v1 record overwritten by a v2 one deletes these
+  expect_match(put, "existing_version == 1L && schema_version == 2L", fixed = TRUE)
+  expect_match(put, 'c("turns.jsonl", "ui.jsonl")', fixed = TRUE)
+  expect_match(src(sc("history_warn_malformed_jsonl")), "Skipping malformed JSONL line", fixed = TRUE)
+  # a record's typed message: nodes[[id]]$input$segments[[k]]$content
+  expect_match(src(sc("hist_v2_node_to_list")), "input = ", fixed = TRUE)
+})

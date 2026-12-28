@@ -1,5 +1,19 @@
 # codeagent (development version)
 
+* History under `codeagent_server()` (shinychat 0.5.1.9000): before shinychat
+  rewrites a schema-1 conversation as schema 2 (deleting its `turns.jsonl` and
+  `ui.jsonl`), its files are copied to `<conversation>/v1_backup/` (once; a
+  failed copy stops the rewrite). New `codeagent_history_restore_v1(dir)` puts
+  them back for a rollback to shinychat 0.5.0.9000, which cannot read schema 2;
+  replies added after the upgrade are lost from the history (kept in
+  `schema2_record.json` and in the session log). Unreadable `turns.jsonl`
+  lines are reported per conversation instead of only by shinychat.
+* The history store no longer keeps what the Data Shield input gate stopped:
+  a message with subject identifiers is stored as a placeholder, other
+  protected values as the redacted text the model got (titles too).
+  shinychat records a message when it is admitted, before the gate runs, so
+  every write passes the same scan.
+
 * The `dsh` layout no longer logs "There is no tabsetPanel ... with id equal to
   'main_tab'" in the browser console when the canvas is not available (e.g.
   `tools =` without `genui`): it has no fixed tabset, so the canvas kind is

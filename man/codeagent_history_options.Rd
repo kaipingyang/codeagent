@@ -45,9 +45,12 @@ under codeagent's project directory (\verb{<codeagent home>/projects/<project>/ 
 model from the context the history recorded; codeagent's session log
 (\code{\link[=save_session]{save_session()}}) is still written for each conversation. Like the
 session log, the store holds the model's context (raw replies, thinking,
-injected \verb{<system-reminder>} context, the system prompt) and each message
-as typed, including one the Data Shield input gate blocked; the browser is
-only sent what the user saw (see \code{\link[=codeagent_server]{codeagent_server()}}).
+injected \verb{<system-reminder>} context, the system prompt). Typed messages
+and titles are stored as the Data Shield input gate let them through: a
+message it blocked (subject identifiers) is stored as a placeholder, other
+protected values as the redacted text the model got. A schema-1
+conversation keeps its files in \verb{v1_backup/} before shinychat upgrades it
+(see \code{\link[=codeagent_history_restore_v1]{codeagent_history_restore_v1()}}).
 }
 \details{
 \code{codeagent_app(ui_layout = "dsh")} uses it. A deployed host app passes its

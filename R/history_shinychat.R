@@ -473,18 +473,148 @@ NULL
 }
 
 # The store a history owner gets: the host's store, read through the repair.
+# ---------------------------------------------------------------------------
+# What the history store may hold (Data Shield) and the schema-1 backup
+# ---------------------------------------------------------------------------
+
+.HISTORY_V1_BACKUP <- "v1_backup"
+.HISTORY_V1_FILES <- c("record.json", "turns.jsonl", "ui.jsonl")
+.HISTORY_BLOCKED_TEXT <- "[Not stored: this message was blocked by the Data Shield (subject identifiers).]"
+
+# function(text) -> the text the store may keep, for the session's Data
+# Shield; NULL without a shield. The gate's own decision, recomputed on the
+# stored text (shinychat records a message when it is admitted, before the
+# gate runs): subject identifiers -> a placeholder (the message was blocked
+# and never sent); other protected values -> the redacted text the model got.
+# A scan error stores the placeholder (fail closed). Cached per text.
+.history_scrubber <- function(settings, chat) {
+  cache <- new.env(parent = emptyenv())
+  function(text) {
+    shield <- .input_gate_shield(settings, chat)
+    if (is.null(shield) || !is.character(text) || length(text) != 1L || !nzchar(text))
+      return(text)
+    key <- rlang::hash(text)
+    if (!is.null(cache[[key]])) return(cache[[key]])
+    r <- tryCatch(shield$scan_prompt(text, on_fail = "redact", on_progress = NULL,
+                                     scanners = c("regex", "value_match")),
+                  error = function(e) NULL)
+    out <- if (is.null(r) || isTRUE(r$identifier)) .HISTORY_BLOCKED_TEXT
+           else if (is.character(r$text) && length(r$text) == 1L) r$text
+           else .HISTORY_BLOCKED_TEXT
+    assign(key, out, envir = cache)
+    out
+  }
+}
+
+# The record with every typed message and the title passed through `scrub`
+# (schema 2: nodes[[id]]$input$segments[[k]]$content; schema 1 records are not
+# written by this shinychat).
+.history_scrub_record <- function(record, scrub) {
+  if (!is.function(scrub) || !is.list(record)) return(record)
+  if (is.character(record$title) && length(record$title) == 1L)
+    record$title <- scrub(record$title)
+  for (id in names(record$nodes)) {
+    segs <- record$nodes[[id]]$input$segments
+    if (!is.list(segs)) next
+    for (k in seq_along(segs)) {
+      txt <- segs[[k]]$content
+      if (is.character(txt) && length(txt) == 1L)
+        record$nodes[[id]]$input$segments[[k]]$content <- scrub(txt)
+    }
+  }
+  record
+}
+
+# Directory of conversation `id` in a FileConversationStore (NULL for another
+# kind of store). Uses the store's own path functions (pinned by
+# tests/testthat/test-shinychat-contract.R).
+.history_conversation_dir <- function(store, partition, id) {
+  if (!inherits(store, "FileConversationStore")) return(NULL)
+  tryCatch(.shinychat_internal("safe_conv_path")(
+    store$.__enclos_env__$private$partition_dir(partition), id),
+    error = function(e) NULL)
+}
+
+.history_file_schema <- function(file) {
+  raw <- tryCatch(jsonlite::fromJSON(file, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(raw)) return(NA_integer_)
+  v <- raw$schema_version %||% 1L
+  suppressWarnings(as.integer(v))
+}
+
+# Before a schema-1 conversation is rewritten as schema 2 (shinychat deletes
+# its turns.jsonl and ui.jsonl), copy its files to <conversation>/v1_backup/
+# once. Copied into a temporary directory first and renamed, so a backup is
+# whole or absent; a failed backup stops the write and the conversation stays
+# schema 1.
+.history_backup_v1 <- function(store, partition, record) {
+  if (!identical(suppressWarnings(as.integer(record$schema_version)), 2L)) return(invisible(FALSE))
+  cdir <- .history_conversation_dir(store, partition, record$id)
+  if (is.null(cdir)) return(invisible(FALSE))
+  rec <- file.path(cdir, "record.json")
+  bak <- file.path(cdir, .HISTORY_V1_BACKUP)
+  if (!file.exists(rec) || dir.exists(bak) || !identical(.history_file_schema(rec), 1L))
+    return(invisible(FALSE))
+  tmp <- file.path(cdir, paste0(".", .HISTORY_V1_BACKUP, ".tmp"))
+  unlink(tmp, recursive = TRUE)
+  files <- file.path(cdir, .HISTORY_V1_FILES)
+  files <- files[file.exists(files)]
+  ok <- dir.create(tmp, showWarnings = FALSE) &&
+    all(file.copy(files, tmp, copy.date = TRUE)) &&
+    identical(unname(tools::md5sum(files)), unname(tools::md5sum(file.path(tmp, basename(files))))) &&
+    file.rename(tmp, bak)
+  if (!isTRUE(ok)) {
+    unlink(tmp, recursive = TRUE)
+    stop(sprintf("Could not back up conversation %s before upgrading it; it was not changed.",
+                 record$id), call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# The store's get(), with its "Skipping malformed JSONL line" warnings turned
+# into one warning naming the conversation: those model turns are left out of
+# the conversation (and out of a schema-2 rewrite of it); its v1 backup keeps
+# the original lines.
+.history_get_noting_lost <- function(store, partition, id) {
+  lost <- character(0)
+  rec <- withCallingHandlers(store$get(partition, id), warning = function(w) {
+    msg <- conditionMessage(w)
+    if (grepl("malformed JSONL line", msg, fixed = TRUE)) {
+      lost <<- c(lost, sub("^Skipping malformed JSONL line ([^:]+:[0-9]+).*$", "\\1",
+                           strsplit(msg, "\n", fixed = TRUE)[[1L]][1L]))
+      invokeRestart("muffleWarning")
+    }
+  })
+  if (length(lost))
+    warning(sprintf(paste("Conversation %s: %d unreadable line(s) left out (%s).",
+                          "If it is upgraded, its v1_backup/ keeps them."),
+                    id, length(lost), paste(basename(lost), collapse = ", ")), call. = FALSE)
+  rec
+}
+
 .HistoryRepairStore <- R6::R6Class(".HistoryRepairStore",
   inherit = shinychat::ConversationStore,
   public = list(
-    inner = NULL, stale_after = NULL,
-    initialize = function(inner, stale_after = .HISTORY_STALE_AFTER) {
+    inner = NULL, stale_after = NULL, scrub = NULL,
+    # scrub: NULL or function(text) giving what may be stored for a message
+    # the user typed (.history_scrubber()).
+    initialize = function(inner, stale_after = .HISTORY_STALE_AFTER, scrub = NULL) {
       self$inner <- inner
       self$stale_after <- stale_after
+      self$scrub <- scrub
     },
     list = function(partition) self$inner$list(partition),
     get = function(partition, id)
-      .history_repair_record(self$inner$get(partition, id), self$stale_after),
-    put = function(partition, record) self$inner$put(partition, record),
+      .history_repair_record(.history_get_noting_lost(self$inner, partition, id),
+                             self$stale_after),
+    # What is stored is what passed the Data Shield input gate; a schema-1
+    # conversation keeps its files in v1_backup/ before shinychat rewrites it
+    # as schema 2 (codeagent_history_restore_v1() puts them back).
+    put = function(partition, record) {
+      record <- .history_scrub_record(record, self$scrub)
+      .history_backup_v1(self$inner, partition, record)
+      self$inner$put(partition, record)
+    },
     delete = function(partition, id) self$inner$delete(partition, id),
     search = function(partition, query) self$inner$search(partition, query),
     total_size = function(partition) self$inner$total_size(partition)
@@ -501,8 +631,10 @@ NULL
   cwd      <- settings$cwd %||% getwd()
 
   # Conversations left by a process that died mid-turn open repaired (above).
+  # Messages are stored as the Data Shield input gate let them through.
   options$store <- .HistoryRepairStore$new(
-    .shinychat_internal("resolve_store")(options$store), .history_stale_after(options))
+    .shinychat_internal("resolve_store")(options$store), .history_stale_after(options),
+    scrub = .history_scrubber(settings, chat))
 
   # Titles. "auto" asks the model for a title and shows it without the Data
   # Shield output gate: with a shield it is off (the title is the first user
@@ -686,9 +818,12 @@ NULL
 #' model from the context the history recorded; codeagent's session log
 #' ([save_session()]) is still written for each conversation. Like the
 #' session log, the store holds the model's context (raw replies, thinking,
-#' injected `<system-reminder>` context, the system prompt) and each message
-#' as typed, including one the Data Shield input gate blocked; the browser is
-#' only sent what the user saw (see [codeagent_server()]).
+#' injected `<system-reminder>` context, the system prompt). Typed messages
+#' and titles are stored as the Data Shield input gate let them through: a
+#' message it blocked (subject identifiers) is stored as a placeholder, other
+#' protected values as the redacted text the model got. A schema-1
+#' conversation keeps its files in `v1_backup/` before shinychat upgrades it
+#' (see [codeagent_history_restore_v1()]).
 #'
 #' `codeagent_app(ui_layout = "dsh")` uses it. A deployed host app passes its
 #' own `shinychat::history_options()` to `codeagent_server(history = )`.
