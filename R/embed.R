@@ -30,10 +30,27 @@
 #'   with `codeagent_server(history = shinychat::history_options(...))`, which
 #'   unlocks the send box. `FALSE` (default) for no history or
 #'   `history = "codeagent"`.
+#' @param empty_layout `"bottom"` (default): the input sits at the bottom of the
+#'   chat from the start. `"center"`: while the conversation is empty, the
+#'   greeting and the input sit together in the middle of the chat (as most
+#'   chat assistants open); from the first message on the input is at the
+#'   bottom. Needs [codeagent_head_assets()].
+#' @param empty_below Optional UI shown under the input only while the
+#'   conversation is empty (e.g. starter suggestions: elements with class
+#'   `suggestion` are sent when clicked, as in a greeting).
+#' @param voice `TRUE` adds a microphone button to the input row. It uses the
+#'   browser's own speech recognition (Web Speech API: Chrome and Edge send
+#'   the audio to their vendor's recognition service); the words it hears are
+#'   added to the input, not sent. Browsers without speech recognition do not
+#'   show the button. Pair it with [codeagent_server()], which fills the input.
 #' @return A Shiny tag.
 #' @seealso [codeagent_server()], [codeagent_canvas_ui()]
 #' @export
-codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FALSE) {
+codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FALSE,
+                              empty_layout = c("bottom", "center"), empty_below = NULL,
+                              voice = FALSE) {
+  empty_layout <- match.arg(empty_layout)
+  stopifnot(is.logical(voice), length(voice) == 1L, !is.na(voice))
   args <- list(
     id            = "chat",
     fill          = TRUE,
@@ -46,8 +63,9 @@ codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FAL
     tool_grouping = "tool",
     width         = "100%",
     `aside-favicon` = "false",
-    footer = htmltools::tagList(.tool_progress_ui(), .history_hint_ui(),
-                                shiny::uiOutput("ca_interaction_ui"), footer)
+    footer = htmltools::tagList(
+      if (!is.null(empty_below)) htmltools::tags$div(class = "ca-chat-empty-below", empty_below),
+      .tool_progress_ui(), .history_hint_ui(), shiny::uiOutput("ca_interaction_ui"), footer)
   )
   if (!is.null(greeting)) {
     args$greeting <- if (is.character(greeting))
@@ -55,7 +73,16 @@ codeagent_chat_ui <- function(..., greeting = NULL, footer = NULL, history = FAL
   }
   extra <- list(...)
   extra$id <- NULL
-  do.call(shinychat::chat_ui, utils::modifyList(args, extra))
+  # Voice: a microphone in the input row (inst/www/voice.js); the text it
+  # hears goes into the input, not sent (codeagent_server() handles it).
+  if (isTRUE(voice)) {
+    mic <- .voice_button_ui("btn ca-voice-btn ca-dsh-voice-btn")
+    extra$toolbar_input <- if (is.null(extra$toolbar_input)) bslib::toolbar(class = "ca-voice-toolbar", mic)
+      else htmltools::tagList(extra$toolbar_input, mic)
+  }
+  ui <- do.call(shinychat::chat_ui, utils::modifyList(args, extra))
+  if (identical(empty_layout, "center")) ui <- htmltools::tagAppendAttributes(ui, class = "ca-chat-center")
+  ui
 }
 
 #' Generative UI canvas for a host app
@@ -307,7 +334,7 @@ codeagent_mode_ui <- function(modes = c("Ask before changes" = "default",
 #' @return Invisibly, a list with `state` (the session `reactiveValues`),
 #'   `stream_task` (the `ExtendedTask`), `chat`, `settings` and, with
 #'   `workspace`, `ws`: `ws$open(kind, content_id, title = NULL, reveal = TRUE)`,
-#'   `ws$close(tab)`, `ws$focus(tab)`, `ws$pin(tab, pinned = TRUE)`, and the
+#'   `ws$close(tab)`, `ws$focus(tab)`, `ws$pin(tab, pinned = TRUE)`, `ws$retitle(tab, title)`, and the
 #'   reactive reads `ws$active()` and `ws$tabs()`.
 #' @seealso [codeagent_chat_ui()], [codeagent_canvas_ui()],
 #'   [codeagent_sessions_ui()], [codeagent_app()]
@@ -393,6 +420,7 @@ codeagent_server <- function(input, output, session, client, tools = list(),
   if (!is.null(modes))
     .serve_host_modes(input, client$chat, core, modes)
   if (!is.null(themes)) .serve_host_themes(input, session, themes, on_theme)
+  .serve_voice_text(input, session)   # codeagent_chat_ui(voice = TRUE)
   ws <- NULL
   if (!is.null(workspace))
     ws <- .workspace_server(input, output, session, core$state, workspace,
@@ -409,6 +437,13 @@ codeagent_server <- function(input, output, session, client, tools = list(),
       res <- .find_tool_result(client$chat$get_turns(), id)
       if (!is.null(res)) ws$open("result", id, title = .ws_result_title(res))
     }, ignoreInit = TRUE)
+  # codeagent_chat_ui(empty_below =): a clicked starter (class suggestion,
+  # outside shinychat's messages, so shinychat does not handle it) is sent
+  shiny::observeEvent(input$ca_starter, {
+    txt <- as.character(input$ca_starter$text %||% "")[1]
+    if (!is.na(txt) && nzchar(trimws(txt)))
+      shinychat::update_chat_user_input("chat", value = txt, submit = TRUE, session = session)
+  })
   session$onFlushed(function() core$ready(), once = TRUE)
   invisible(list(state = core$state, stream_task = core$stream_task,
                  chat = client$chat, settings = core$settings, ws = ws))

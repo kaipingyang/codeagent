@@ -124,3 +124,10 @@ NULL
   else if (length(ids)) out <- .ws_focus(out, ids[[1L]])
   out
 }
+
+# A tab's title (e.g. a count that grew).
+.ws_retitle <- function(layout, id, title) {
+  i <- .ws_index(layout, id)
+  if (!is.na(i) && is.character(title) && length(title) == 1L && !is.na(title)) layout$tabs[[i]]$title <- title
+  layout
+}

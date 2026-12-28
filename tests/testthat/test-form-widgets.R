@@ -135,3 +135,19 @@ test_that("a refused submit says why in the form and marks the fields", {
   expect_match(html, 'class="ca-form-feedback"', fixed = TRUE)
   expect_match(html, 'data-i="1"', fixed = TRUE)
 })
+
+test_that("search: a type-to-filter select / multiselect, on by default past 7 choices", {
+  f <- .form_validate_fields(list(
+    list(name = "few", type = "select", choices = c("a", "b")),
+    list(name = "many", type = "multiselect", choices = letters[1:9]),
+    list(name = "asked", type = "select", choices = c("a", "b"), search = TRUE),
+    list(name = "off", type = "multiselect", choices = letters[1:9], search = FALSE),
+    list(name = "txt", type = "text", search = TRUE)))
+  expect_identical(vapply(f, `[[`, logical(1), "search"), c(FALSE, TRUE, TRUE, FALSE, FALSE))
+  html <- vapply(seq_along(f), function(i) as.character(.form_field_input(f[[i]], i)), "")
+  expect_false(grepl("Type to search", html[1], fixed = TRUE))
+  expect_true(grepl("Type to search", html[2], fixed = TRUE))
+  expect_true(grepl("remove_button", html[2], fixed = TRUE))
+  expect_true(grepl("Type to search", html[3], fixed = TRUE))
+  expect_false(grepl("Type to search", html[4], fixed = TRUE))
+})

@@ -281,6 +281,7 @@ codeagent_workspace_ui <- function(id = "ca_ws") {
     close  = function(tab) invisible(set(.ws_close(get(), tab))),
     focus  = function(tab) invisible(set(.ws_focus(get(), tab))),
     pin    = function(tab, pinned = TRUE) invisible(set(.ws_pin(get(), tab, pinned))),
+    retitle = function(tab, title) invisible(set(.ws_retitle(get(), tab, title))),
     active = function() {
       layout <- state$ws_layout %||% .ws_layout()
       i <- .ws_index(layout, layout$active)

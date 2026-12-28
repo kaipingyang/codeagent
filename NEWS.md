@@ -150,6 +150,39 @@
   them by their first message; the session-log store (which could only hold
   linear records) is removed. Its earlier sessions stay in the session log.
 
+* `codeagent_chat_ui(voice = TRUE)`: a microphone in the input row using the
+  browser's speech recognition (Web Speech API; Chrome / Edge send the audio
+  to their vendor's service). The words go into the input, never sent; hidden
+  where the browser has no speech recognition. `codeagent_server()` fills the
+  input (shared with the full app's voice button).
+
+* `codeagent_workspace_toggle_ui()`: hide the workspace beside the chat (a
+  button at the left of its tab strip) so the chat takes the width; while
+  hidden, a button in the chat's top-right corner opens it as a drawer with
+  Dock (back to side by side) and close (Esc). Below `narrow` px the workspace
+  is always the drawer. A dot marks a new tab while it is not visible; opening
+  a tool card in the chat opens the drawer on it.
+
+* The `"ios"` theme also styles the components in the iOS way: blue user
+  bubbles, chip tool rows and suggestion pills, text workspace tabs with a
+  blue underline, and interaction cards as sheets with grouped field cards,
+  green switches and a blue primary button. Colours are CSS variables
+  (`--ca-ios-*`); the page canvas stays `--ca-app-canvas-bg`.
+
+* Workspace tabs: when the strip cannot show every tab, a "+N more" button
+  at its end lists them all (with a filter past 8 tabs); the active tab is
+  scrolled into view. `ws$retitle(tab, title)` changes a tab's title.
+
+* `codeagent_chat_ui(empty_layout = "center")`: while the conversation is
+  empty, the greeting and the input sit in the middle of the chat; from the
+  first message on the input is at the bottom. `empty_below =` shows UI under
+  the input only while empty (starters with class `suggestion` are sent when
+  clicked).
+
+* AskUserForm / `codeagent_ask_form()` fields: `search` on a `select` or
+  `multiselect` shows a type-to-filter box ("Type to search", with remove
+  buttons on multiselect). Default: on when the field has more than 7 choices.
+
 * Upstream packages updated to their current GitHub HEADs: ellmer, btw 1.5.1,
   shiny 1.16.0, mcptools (MCP 2.0 support, stdio responses matched to their
   requests) and httr2 (including a faster `unobfuscate()` for large request

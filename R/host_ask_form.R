@@ -28,6 +28,8 @@
 #'   `list(group = list(subgroup = choices))` (a sub-group named `""` lists
 #'   its choices without a heading); it is shown as collapsible groups with a
 #'   check-all box each and a search box, and its value is the checked choices.
+#'   A `select` or `multiselect` field may take `search` (logical): a
+#'   type-to-filter box; by default on when it has more than 7 choices.
 #' @param submit_label Character(1). Label of the submit button.
 #' @param session The Shiny session running [codeagent_server()]; defaults to
 #'   the current one.

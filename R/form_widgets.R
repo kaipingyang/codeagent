@@ -26,6 +26,15 @@ NULL
 
 .form_ph <- function(field) if (nzchar(field$placeholder %||% "")) field$placeholder else NULL
 
+# selectize options of a select / multiselect: typed values allowed
+# (allow_other), and a visible search prompt (search).
+.form_search_options <- function(field) {
+  o <- list()
+  if (isTRUE(field$allow_other)) o$create <- TRUE
+  if (isTRUE(field$search)) o$placeholder <- "Type to search"
+  o
+}
+
 # ---- presets ------------------------------------------------------------------
 
 .form_preset_native <- function() list(
@@ -38,14 +47,14 @@ NULL
     shiny::numericInput(id, label, value = value, width = "100%",
                         min = field$min %||% NA, max = field$max %||% NA, step = field$step %||% NA),
   select = function(id, label, value, choices, field)
-    if (isTRUE(field$allow_other))
+    if (isTRUE(field$allow_other) || isTRUE(field$search))
       shiny::selectizeInput(id, label, choices = choices, selected = value, width = "100%",
-                            options = list(create = TRUE))
+                            options = .form_search_options(field))
     else shiny::selectInput(id, label, choices = choices, selected = value, width = "100%"),
   multiselect = function(id, label, value, choices, field)
-    if (isTRUE(field$allow_other))
+    if (isTRUE(field$allow_other) || isTRUE(field$search))
       shiny::selectizeInput(id, label, choices = choices, selected = value, multiple = TRUE,
-                            width = "100%", options = list(create = TRUE))
+                            width = "100%", options = c(.form_search_options(field), list(plugins = list("remove_button"))))
     else shiny::selectInput(id, label, choices = choices, selected = value, multiple = TRUE,
                             width = "100%"),
   checkbox = function(id, label, value, choices, field)
@@ -62,13 +71,13 @@ NULL
     select = function(id, label, value, choices, field) {
       if (isTRUE(field$allow_other)) return(.form_preset_native()$select(id, label, value, choices, field))
       sw("pickerInput")(id, label, choices = choices, selected = value, width = "100%",
-                        options = list(`live-search` = length(choices) > 7))
+                        options = list(`live-search` = isTRUE(field$search) || length(choices) > 7))
     },
     multiselect = function(id, label, value, choices, field) {
       if (isTRUE(field$allow_other)) return(.form_preset_native()$multiselect(id, label, value, choices, field))
       sw("pickerInput")(id, label, choices = choices, selected = value, multiple = TRUE,
                         width = "100%", options = list(`actions-box` = TRUE,
-                                                       `live-search` = length(choices) > 7))
+                                                       `live-search` = isTRUE(field$search) || length(choices) > 7))
     },
     checkbox = function(id, label, value, choices, field)
       sw("prettySwitch")(id, label, value = isTRUE(value), status = "primary", fill = TRUE),

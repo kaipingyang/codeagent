@@ -34,6 +34,24 @@
   border-color: var(--bs-danger, #dc3545) !important;
   color: var(--bs-danger, #dc3545) !important;
 }
+/* codeagent_chat_ui(voice = TRUE): microphone in the input row */
+html.ca-no-voice #ca_voice_btn { display: none !important; }
+/* shinychat puts toolbar_input under the text; the microphone sits inside the
+   input instead, left of send (send is absolute at the input's bottom right) */
+.shiny-chat-composer:has(.ca-voice-toolbar) { position: relative; }
+.shiny-chat-input-toolbar:has(> .ca-voice-toolbar) { position: absolute; right: calc(var(--_input-control-inset, 8px) + 44px);
+  bottom: calc(var(--_input-control-inset, 8px) - 2px); margin: 0; padding: 0; z-index: 2; }
+.shiny-chat-composer:has(.ca-voice-toolbar) .tiptap { padding-right: 80px !important; }
+.ca-voice-toolbar { gap: 0; margin: 0; }
+.ca-voice-btn { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--bs-secondary-color, #6c757d); }
+.ca-voice-btn:hover { background: var(--bs-tertiary-bg, #f1f3f5); color: var(--bs-body-color, #212529); }
+.ca-voice-btn.is-recording { background: color-mix(in srgb, var(--bs-danger, #dc3545) 14%, transparent) !important;
+  animation: ca-voice-pulse 1.2s ease-in-out infinite; }
+@keyframes ca-voice-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bs-danger, #dc3545) 45%, transparent); }
+  50% { box-shadow: 0 0 0 6px transparent; } }
+@media (prefers-reduced-motion: reduce) { .ca-voice-btn.is-recording { animation: none; } }
 
 /* shinychat centers the composer beside an empty-state greeting. codeagent's
    voice/server-file actions live in the footer, so keep the composer directly
@@ -488,7 +506,8 @@ html[data-glass-mode] .bslib-sidebar-layout.sidebar-right:not(.sidebar-collapsed
 /* --- Workspace tabs (codeagent_workspace_ui; themes restyle it) ------------------ */
 .ca-ws { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .ca-ws-strip-out { flex: 0 0 auto; }
-.ca-ws-strip { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 4px 0 8px; }
+/* flex-shrink: 0: a tall tab body (a long list) must not squeeze the strip */
+.ca-ws-strip { flex-shrink: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 4px 0 8px; }
 .ca-ws-strip::-webkit-scrollbar { display: none; }
 .ca-ws-tab { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; min-width: 80px;
   max-width: 220px; padding: 4px 6px 4px 10px; border-radius: 8px; cursor: pointer;
@@ -753,3 +772,80 @@ shiny-chat-container span.ca-suggestion:hover, shiny-chat-container span.ca-sugg
 .ca-grp-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
 .ca-grp-presets-label { font-size: .8rem; color: var(--bs-secondary-color, #6c757d); }
 .ca-grp-presets .ca-grp-preset { font-size: .8rem; padding: 1px 10px; border-radius: 999px; }
+
+
+/* codeagent_chat_ui(empty_layout = "center"): greeting + input in the middle
+   while the conversation is empty; the input goes to the bottom with the
+   first message. empty_below: shown under the input only while empty. */
+shiny-chat-container:has(.shiny-chat-messages-content > *) .ca-chat-empty-below { display: none; }
+.ca-chat-empty-below { padding: 4px 0 8px; }
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-layout {
+  grid-template-rows: auto auto; align-content: center;
+}
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-wrapper {
+  grid-template-rows: auto auto; align-content: center; height: auto;
+}
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-messages-wrapper {
+  overflow: visible; flex: 0 0 auto;
+}
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-messages { flex: 0 0 auto; }
+shiny-chat-container.ca-chat-center:not(:has(.shiny-chat-messages-content > *)) .shiny-chat-composer { position: static; }
+
+/* "+N more" (workspace.js): count of the tabs the strip cannot show; opens a list of all */
+.ca-ws-strip-out { position: relative; }
+.ca-ws-strip-out.has-more .ca-ws-strip { padding-right: 96px; }
+.ca-ws-more { position: absolute; right: 0; top: 4px; border: 1px solid var(--bs-border-color, #dee2e6);
+  background: var(--bs-body-bg, #fff); border-radius: 8px; padding: 3px 10px; font-size: .85rem; cursor: pointer;
+  box-shadow: -12px 0 12px -4px var(--bs-body-bg, #fff); }
+.ca-ws-more:hover { background: var(--bs-tertiary-bg, #f1f3f5); }
+.ca-ws-more-menu { max-width: 360px; }
+.ca-ws-more-filter { margin: 2px 2px 6px; width: calc(100% - 4px); }
+.ca-ws-more-list { max-height: 60vh; overflow-y: auto; }
+.ca-ws-more-list .ca-ws-menu-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ca-ws-more-list .ca-ws-menu-item.is-active { font-weight: 600; }
+
+/* codeagent_workspace_toggle_ui(): the workspace beside the chat, hidden, or a drawer */
+.ca-ws-toggle, .ca-ws-hide { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+  padding: 0; border-radius: 50%; cursor: pointer; border: 1px solid var(--bs-border-color, #dee2e6);
+  background: var(--bs-body-bg, #fff); color: var(--bs-secondary-color, #6c757d); }
+.ca-ws-toggle:hover, .ca-ws-hide:hover, .ca-ws-toggle:focus-visible, .ca-ws-hide:focus-visible {
+  color: var(--bs-body-color, #212529); background: var(--bs-tertiary-bg, #f8f9fa); }
+.ca-ws-toggle { position: absolute; z-index: 6; }
+/* visibility, not display: a display:none button has no offsetParent to place it by */
+.ca-ws-toggle.ca-ws-toggle-off { visibility: hidden; pointer-events: none; }
+.ca-ws-toggle-dot { display: none; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%;
+  background: #dc3545; box-shadow: 0 0 0 2px var(--bs-body-bg, #fff); }
+.ca-ws-toggle.has-new .ca-ws-toggle-dot { display: block; }
+/* "Hide" at the left of the tab strip, before the first tab */
+.ca-ws { position: relative; }
+.ca-ws-hide { position: absolute; left: 0; top: 2px; z-index: 3; width: 28px; height: 28px; }
+.ca-ws-has-hide .ca-ws-strip { padding-left: 36px; }
+.ca-ws-drawer-bar { display: none; }
+/* hidden: the chat takes the width (centred); the workspace stays mounted at zero width */
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) { --_sidebar-width: 100% !important;
+  grid-template-columns: minmax(0, 1fr) 0 !important; column-gap: 0 !important; position: relative; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) > :is(.collapse-toggle, .bslib-sidebar-resize-handle) { display: none !important; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow):not(.ca-ws-drawer) > .main { visibility: hidden; padding: 0 !important; overflow: hidden; min-width: 0; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) > .sidebar shiny-chat-container { max-width: 1040px; margin-inline: auto; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) .ca-ws-hide { display: none; }
+.bslib-sidebar-layout:is(.ca-ws-chat-only, .ca-ws-narrow) .ca-ws-has-hide .ca-ws-strip { padding-left: 0; }
+/* the drawer over the chat */
+.bslib-sidebar-layout.ca-ws-drawer > .main { visibility: visible; position: absolute; z-index: 40; top: 0; right: 0; bottom: 0;
+  left: auto; width: min(92vw, 1200px) !important; max-width: none !important; padding: 1rem !important;
+  background: var(--bs-body-bg, #fff); box-shadow: -8px 0 24px rgba(0,0,0,.14); border-left: 1px solid var(--bs-border-color, #dee2e6); }
+.bslib-sidebar-layout.ca-ws-chat-only.ca-ws-drawer > .main { width: min(72vw, 1200px) !important; }
+/* Dock and close at the right end of the tab strip (inside the drawer: a host
+   may style the drawer's padding and overflow) */
+.bslib-sidebar-layout.ca-ws-drawer .ca-ws-drawer-bar { display: flex; align-items: center; gap: 4px; position: absolute;
+  top: 2px; right: 0; z-index: 3; background: var(--bs-body-bg, #fff); }
+.bslib-sidebar-layout.ca-ws-drawer .ca-ws-strip { padding-right: 110px; }
+.bslib-sidebar-layout.ca-ws-drawer .ca-ws-strip-out.has-more .ca-ws-strip { padding-right: 206px; }
+.bslib-sidebar-layout.ca-ws-drawer .ca-ws-more { right: 104px; }
+.bslib-sidebar-layout.ca-ws-narrow.ca-ws-drawer .ca-ws-strip { padding-right: 40px; }
+.bslib-sidebar-layout.ca-ws-narrow.ca-ws-drawer .ca-ws-strip-out.has-more .ca-ws-strip { padding-right: 136px; }
+.bslib-sidebar-layout.ca-ws-narrow.ca-ws-drawer .ca-ws-more { right: 36px; }
+.ca-ws-drawer-bar button { display: inline-flex; align-items: center; gap: 4px; height: 28px; border: 0; border-radius: 14px;
+  background: transparent; color: var(--bs-secondary-color, #6c757d); cursor: pointer; padding: 0 8px; font-size: .8rem; }
+.ca-ws-drawer-bar button:hover { background: var(--bs-tertiary-bg, #f8f9fa); color: var(--bs-body-color, #212529); }
+.ca-ws-drawer-close { font-size: 20px !important; width: 28px; justify-content: center; padding: 0 !important; }
+.bslib-sidebar-layout.ca-ws-narrow .ca-ws-drawer-dock { display: none; }

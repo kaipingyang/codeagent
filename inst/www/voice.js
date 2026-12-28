@@ -16,6 +16,9 @@
     if (btn) {
       if (active) btn.classList.add("is-recording");
       else        btn.classList.remove("is-recording");
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      // no status line (host chat input): the button's tooltip says it
+      if (!el) btn.title = text || (active ? "Listening… (click to stop)" : "Voice input");
     }
   }
 
@@ -73,6 +76,11 @@
 
     recognition.start();
   }
+
+  // No speech recognition in this browser: no microphone (class on <html>,
+  // so buttons rendered later stay hidden too).
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition))
+    document.documentElement.classList.add("ca-no-voice");
 
   function init() {
     // Voice button toggle
