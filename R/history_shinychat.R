@@ -760,11 +760,54 @@ NULL
       invokeRestart("muffleWarning")
     }
   })
-  if (length(lost))
-    warning(sprintf(paste("Conversation %s: %d unreadable line(s) left out (%s).",
-                          "If it is upgraded, its v1_backup/ keeps them."),
+  if (!length(lost)) return(rec)
+  fixed <- .history_get_repaired(store, partition, id)
+  if (!is.null(fixed)) {
+    warning(sprintf(paste("Conversation %s: %d unreadable line(s) (%s) were repaired on reading",
+                          "(stack traces and unreadable values dropped); its files are unchanged."),
                     id, length(lost), paste(basename(lost), collapse = ", ")), call. = FALSE)
+    return(fixed)
+  }
+  warning(sprintf(paste("Conversation %s: %d unreadable line(s) left out (%s).",
+                        "If it is upgraded, its v1_backup/ keeps them."),
+                  id, length(lost), paste(basename(lost), collapse = ", ")), call. = FALSE)
   rec
+}
+
+# A schema-1 conversation read from a repaired copy: its unreadable
+# turns.jsonl lines (written before turns were repaired on writing) are
+# repaired as on writing (.history_safe_turn_json()) in a temporary copy, so
+# its model turns are not lost. NULL when that does not give a clean read.
+# The conversation's own files are only read.
+.history_get_repaired <- function(store, partition, id) {
+  cdir <- .history_conversation_dir(store, partition, id)
+  if (is.null(cdir) || !identical(.history_file_schema(file.path(cdir, "record.json")), 1L) ||
+      !file.exists(file.path(cdir, "turns.jsonl")))
+    return(NULL)
+  tmp <- tempfile("ca_history_")
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
+  tryCatch({
+    copy <- shinychat::FileConversationStore$new(dir = tmp)
+    tdir <- .history_conversation_dir(copy, partition, id)
+    dir.create(dirname(tdir), recursive = TRUE, showWarnings = FALSE)
+    if (!isTRUE(file.copy(cdir, dirname(tdir), recursive = TRUE))) return(NULL)
+    unlink(file.path(tdir, .HISTORY_V1_BACKUP), recursive = TRUE)
+    lines <- readLines(file.path(tdir, "turns.jsonl"), warn = FALSE, encoding = "UTF-8")
+    lines <- vapply(lines, function(l) {
+      o <- tryCatch(jsonlite::fromJSON(l, simplifyVector = FALSE), error = function(e) NULL)
+      if (!is.list(o) || !is.character(o$data) || length(o$data) != 1L) return(l)
+      d <- .history_safe_turn_json(o$data)
+      if (identical(d, o$data)) l
+      else as.character(jsonlite::toJSON(list(seq = o$seq, data = d), auto_unbox = TRUE, digits = NA))
+    }, "", USE.NAMES = FALSE)
+    writeLines(lines, file.path(tdir, "turns.jsonl"), useBytes = TRUE)
+    bad <- FALSE
+    rec <- withCallingHandlers(copy$get(partition, id), warning = function(w) {
+      if (grepl("malformed JSONL line", conditionMessage(w), fixed = TRUE)) bad <<- TRUE
+      invokeRestart("muffleWarning")
+    })
+    if (bad) NULL else rec
+  }, error = function(e) NULL)
 }
 
 .HistoryRepairStore <- R6::R6Class(".HistoryRepairStore",

@@ -23,7 +23,9 @@
   error's stack trace) is repaired before it is written: stack traces and
   source references are dropped and those values become `NULL`. Before, the
   turn was written as an unreadable line and dropped on the next read. Turns
-  that read back are written unchanged.
+  that read back are written unchanged. A schema-1 conversation that already
+  has such a line is read from a repaired temporary copy (its files are not
+  changed), so opening it, and its schema-2 rewrite, keep those turns.
 
 * The `dsh` layout no longer logs "There is no tabsetPanel ... with id equal to
   'main_tab'" in the browser console when the canvas is not available (e.g.

@@ -263,3 +263,24 @@ test_that("a conversation whose turns read back is written exactly as before", {
   f2 <- file.path(.history_conversation_dir(wrapped$inner, part, "c_ok"), "record.json")
   expect_identical(unname(tools::md5sum(f1)), unname(tools::md5sum(f2)))
 })
+
+test_that("a schema-1 conversation with an unreadable turn line is read from a repaired copy", {
+  dir <- withr::local_tempdir()
+  inner <- shinychat::FileConversationStore$new(dir = dir)
+  part <- sc("conversation_partition")("chat", "u1")
+  v1 <- list(schema_version = 1L, id = "c_old", title = "t", title_source = NULL,
+             response_count = 1L, created_at = "2026-12-01T00:00:00Z",
+             updated_at = "2026-12-01T00:00:00Z", client_info = list(provider = "x", model = "y"),
+             current_leaf = "n_0001",
+             nodes = list(n_0001 = list(parent = NULL, children = list(), turns = list(bad_turn()),
+                                        selected_child = NULL)),
+             values = list(), bookmark_state_id = NULL)
+  suppressWarnings(inner$put(part, v1))           # written as shinychat 0.5.0.9000 wrote it
+  cdir <- .history_conversation_dir(inner, part, "c_old")
+  expect_warning(inner$get(part, "c_old"), "malformed JSONL line")  # shinychat alone loses it
+  before <- tools::md5sum(list.files(cdir, full.names = TRUE))
+  store <- .HistoryRepairStore$new(inner)
+  expect_warning(got <- store$get(part, "c_old"), "repaired on reading")
+  expect_length(got$nodes$n_0001$turns, 1L)
+  expect_identical(tools::md5sum(list.files(cdir, full.names = TRUE)), before)   # files unchanged
+})
