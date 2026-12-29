@@ -43,6 +43,7 @@ reference:
       - codeagent_theme_ui
       - codeagent_history_options
       - codeagent_history_restore_v1
+      - codeagent_history_store
       - codeagent_chat_ui
       - codeagent_canvas_ui
       - codeagent_workspace_ui

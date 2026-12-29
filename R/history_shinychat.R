@@ -840,6 +840,52 @@ NULL
   )
 )
 
+#' Protect a host's own shinychat conversation store
+#'
+#' @description For hosts that call [shinychat::chat_server()] themselves
+#'   (not [codeagent_server()]), this wraps their conversation store with the
+#'   protections `codeagent_server(history =)` applies:
+#'
+#'   * a schema-1 conversation keeps its `record.json`, `turns.jsonl` and
+#'     `ui.jsonl` in `v1_backup/` (checked by md5) before shinychat rewrites
+#'     it as schema 2, so [codeagent_history_restore_v1()] can put it back;
+#'   * objects that cannot be read back (environments, external pointers in a
+#'     tool error's call stack) are taken out before a turn is written;
+#'   * a schema-1 conversation with an unreadable turn line is read from a
+#'     repaired copy, so its turns are kept (its own files are only read);
+#'   * with `data_shield`, what the user typed is stored as the Data Shield
+#'     input gate lets it through: a message with subject identifiers is
+#'     stored as a placeholder, other protected values as replaced text.
+#'
+#' @param store A [shinychat::ConversationStore] (e.g.
+#'   `shinychat::FileConversationStore$new(dir)`), or a directory path for one.
+#' @param data_shield Optional [DataShield] whose rules
+#'   filter stored user messages. `NULL`: messages are stored as typed.
+#' @param stale_after Seconds after which a reply still marked running is
+#'   shown as interrupted. Default: `getOption("codeagent.history_stale_after", 600)`.
+#' @return A store to pass to `shinychat::history_options(store =)`.
+#' @examples
+#' \dontrun{
+#' store <- codeagent_history_store(
+#'   shinychat::FileConversationStore$new("history"))
+#' shinychat::chat_server("chat", client,
+#'   history = shinychat::history_options(store = store))
+#' }
+#' @export
+codeagent_history_store <- function(store, data_shield = NULL, stale_after = NULL) {
+  if (is.character(store) && length(store) == 1L && nzchar(store))
+    store <- shinychat::FileConversationStore$new(dir = store)
+  if (inherits(store, ".HistoryRepairStore")) store <- store$inner
+  if (!inherits(store, "ConversationStore"))
+    stop("`store` must be a shinychat ConversationStore or a directory path.", call. = FALSE)
+  if (!is.null(data_shield) && !inherits(data_shield, "DataShield"))
+    stop("`data_shield` must be NULL or a DataShield.", call. = FALSE)
+  scrub <- if (!is.null(data_shield))
+    .history_scrubber(list(data_shield_engine = data_shield), NULL)
+  .HistoryRepairStore$new(store,
+    .history_stale_after(list(codeagent_stale_after = stale_after)), scrub = scrub)
+}
+
 .enable_shinychat_history <- function(input, session, chat, core, options,
                                       greeting = NULL, on_restore = NULL) {
   if (!inherits(options, "chat_history_config"))
@@ -851,9 +897,15 @@ NULL
 
   # Conversations left by a process that died mid-turn open repaired (above).
   # Messages are stored as the Data Shield input gate let them through.
+  # A store the host already wrapped with codeagent_history_store() is
+  # unwrapped first (one layer); the session's own shield filters messages
+  # unless the host gave one.
+  st <- options$store
+  host_scrub <- NULL
+  if (inherits(st, ".HistoryRepairStore")) { host_scrub <- st$scrub; st <- st$inner }
   options$store <- .HistoryRepairStore$new(
-    .shinychat_internal("resolve_store")(options$store), .history_stale_after(options),
-    scrub = .history_scrubber(settings, chat))
+    .shinychat_internal("resolve_store")(st), .history_stale_after(options),
+    scrub = host_scrub %||% .history_scrubber(settings, chat))
 
   # Titles. "auto" asks the model for a title and shows it without the Data
   # Shield output gate: with a shield it is off (the title is the first user
@@ -1087,8 +1139,8 @@ codeagent_history_options <- function(cwd = getwd(), user = NULL,
   if (!"title" %in% names(args)) args["title"] <- list(NULL)
   opts <- do.call(shinychat::history_options, c(list(
     scope = scope,
-    store = shinychat::FileConversationStore$new(
-      dir = file.path(.get_project_session_dir(cwd), "history")),
+    store = codeagent_history_store(shinychat::FileConversationStore$new(
+      dir = file.path(.get_project_session_dir(cwd), "history")), stale_after = stale_after),
     max_store_mb = max_store_mb), args))
   opts$codeagent_stale_after <- stale_after
   opts

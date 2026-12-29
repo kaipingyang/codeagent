@@ -67,8 +67,9 @@ test_that("codeagent_history_options() keeps conversations with the project, per
   cwd <- withr::local_tempdir()
   opts <- codeagent_history_options(cwd)
   expect_s3_class(opts, "chat_history_config")
-  expect_true(inherits(opts$store, "FileConversationStore"))
-  expect_identical(opts$store$.__enclos_env__$private$dir,
+  expect_true(inherits(opts$store, ".HistoryRepairStore"))        # codeagent_history_store()
+  expect_true(inherits(opts$store$inner, "FileConversationStore"))
+  expect_identical(opts$store$inner$.__enclos_env__$private$dir,
                    file.path(.get_project_session_dir(cwd), "history"))
   expect_null(opts$title)                       # no extra model call for titles
   expect_identical(codeagent_history_options(cwd, title = "auto")$title, "auto")

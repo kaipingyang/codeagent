@@ -1,5 +1,13 @@
 # codeagent (development version)
 
+* `codeagent_history_store(store, data_shield = NULL)`: for hosts that call
+  `shinychat::chat_server()` themselves, wraps their conversation store with the
+  protections `codeagent_server(history =)` applies (v1 backup before the
+  schema-2 rewrite, unreadable objects taken out before writing, repaired reads
+  of conversations with a bad line, and with a Data Shield, stored messages as
+  the input gate lets them through). `codeagent_history_options()` uses it; a
+  store already wrapped is unwrapped once by `codeagent_server()`.
+
 * History under `codeagent_server()` (shinychat 0.5.1.9000): before shinychat
   rewrites a schema-1 conversation as schema 2 (deleting its `turns.jsonl` and
   `ui.jsonl`), its files are copied to `<conversation>/v1_backup/` (once; a
