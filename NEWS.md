@@ -4,7 +4,10 @@
   the chat input gate) as well as to tool results: one configured rule set
   for both edges. Before, the prompt edge always used the built-in rules only,
   so a host's custom patterns never reached the input box. Without a
-  `shield_regex()` strategy the built-ins still apply to the prompt.
+  `shield_regex()` strategy the built-ins still apply to the prompt. The
+  prompt's regex rules now run after `value_match`, so a registered identifier
+  is still found (and blocked by the input gate) when a shape rule matches it
+  too, and a regex redaction of the prompt is audited.
 
 * `codeagent_workspace_toggle_ui()`: "Hide" moves to the right end of the
   workspace tab strip with a chevron pointing right (panel-right-close); the

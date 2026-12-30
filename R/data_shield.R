@@ -1492,35 +1492,6 @@ DataShield <- R6::R6Class(
              sources = src, identifier = any(cls %in% c("identifier", "egress=none")) || length(spans) > 0L)
       }
 
-      # --- B: regex / PII (cheap, always run) -------------------------------
-      if ("regex" %in% scanners) {
-      t0 <- proc.time()[["elapsed"]]
-      emit("regex", "scanning")
-      regex_fn <- .data_shield_regex_scanner(
-        private$prompt_regex %||% .data_shield_default_regex_patterns(),
-        replacement = "[REDACTED]",
-        on_fail = if (identical(on_fail, "block")) "block" else "redact",
-        ignore_case = TRUE)
-      rx <- tryCatch(regex_fn(current, list(edge = "prompt")),
-                     error = function(e)
-                       stop("data_shield regex detector failed: ",
-                            conditionMessage(e), call. = FALSE))
-      rx_hits <- tryCatch(nrow(rx$spans), error = function(e) 0L) %||% 0L
-      if (rx_hits > 0L) {
-        total_matches <- total_matches + rx_hits
-        pii <- rx_hits
-        if (identical(on_fail, "block")) {
-          private$record_event(edge = edge, tool_name = context$tool_name %||% NA_character_,
-            tool_call_id = context$tool_call_id, strategy = "regex", action = "block",
-            reason = "PII/token shape in prompt", match_count = rx_hits, score = 1)
-          emit("regex", "done", rx_hits, t0)
-          return(out("block", "[data_shield] prompt blocked: contains PII/token pattern.", 1))
-        }
-        current <- rx$sanitized   # redact spans, keep rest
-      }
-      emit("regex", "done", rx_hits, t0)
-      }
-
       # --- A: value_match against the registered protected-value index ------
       if ("value_match" %in% scanners && is.environment(private$index)) {
         t1 <- proc.time()[["elapsed"]]
@@ -1560,6 +1531,42 @@ DataShield <- R6::R6Class(
             score = min(1, vm$n / 5))
         }
         emit("value_match", "done", vm$n %||% 0L, t1)
+      }
+
+      # --- B: regex / PII rules (after value_match: an identifier of the
+      # loaded study is found -- and blocked by the input gate -- before a
+      # shape rule such as a host's subject-ID pattern redacts it) ----------
+      if ("regex" %in% scanners) {
+      t0 <- proc.time()[["elapsed"]]
+      emit("regex", "scanning")
+      regex_fn <- .data_shield_regex_scanner(
+        private$prompt_regex %||% .data_shield_default_regex_patterns(),
+        replacement = "[REDACTED]",
+        on_fail = if (identical(on_fail, "block")) "block" else "redact",
+        ignore_case = TRUE)
+      rx <- tryCatch(regex_fn(current, list(edge = "prompt")),
+                     error = function(e)
+                       stop("data_shield regex detector failed: ",
+                            conditionMessage(e), call. = FALSE))
+      rx_hits <- tryCatch(nrow(rx$spans), error = function(e) 0L) %||% 0L
+      if (rx_hits > 0L) {
+        total_matches <- total_matches + rx_hits
+        pii <- rx_hits
+        if (identical(on_fail, "block")) {
+          private$record_event(edge = edge, tool_name = context$tool_name %||% NA_character_,
+            tool_call_id = context$tool_call_id, strategy = "regex", action = "block",
+            reason = "PII/token shape in prompt", match_count = rx_hits, score = 1)
+          emit("regex", "done", rx_hits, t0)
+          return(out("block", "[data_shield] prompt blocked: contains PII/token pattern.", 1))
+        }
+        current <- rx$sanitized   # redact spans, keep rest
+        labs <- tryCatch(unique(unlist(strsplit(rx$spans$label, "|", fixed = TRUE))), error = function(e) character())
+        private$record_event(edge = edge, tool_name = context$tool_name %||% NA_character_,
+          tool_call_id = context$tool_call_id, strategy = "regex", action = "redact",
+          reason = paste0("pattern redacted from ", edge, ": ", paste(labs, collapse = ", ")),
+          match_count = rx_hits, score = min(1, rx_hits / 5))
+      }
+      emit("regex", "done", rx_hits, t0)
       }
 
       out(if (total_matches > 0L) "redact" else "pass", current,

@@ -29,3 +29,22 @@ test_that("include_defaults = FALSE limits the prompt to the custom rules", {
   expect_false(grepl("QZQZ12", p$text, fixed = TRUE))
   expect_match(p$text, "someone@example.com", fixed = TRUE)
 })
+
+test_that("a registered identifier is still found when a custom rule also matches it", {
+  rx <- c(made_up_id = "\\bQZ-[0-9]{3}-[0-9]{4}\\b")
+  sh <- DataShield$new(strategies = list(shield_regex(patterns = rx), shield_prompt("ask")))
+  sh$register_data(data.frame(USUBJID = sprintf("QZ-123-%04d", 1:20), ARM = rep(c("A", "B"), 10)), name = "ADSL",
+                   sensitivity = c(USUBJID = "identifier"))
+  p <- sh$scan_prompt("check QZ-123-0007 please", on_fail = "redact")
+  expect_true(isTRUE(p$identifier))
+  expect_false(grepl("QZ-123-0007", p$text, fixed = TRUE))
+})
+
+test_that("a prompt redaction by a regex rule is audited", {
+  sh <- DataShield$new(strategies = list(shield_regex(patterns = c(made_up_id = "\\bQZ-[0-9]{3}-[0-9]{4}\\b")),
+                                         shield_prompt("redact")))
+  sh$scan_prompt("check QZ-999-4567 please", on_fail = "redact")
+  ev <- sh$audit()
+  ev <- if (is.data.frame(ev)) ev else do.call(rbind, lapply(ev, as.data.frame))
+  expect_true(any(ev$edge == "prompt" & ev$strategy == "regex" & ev$action == "redact"))
+})
