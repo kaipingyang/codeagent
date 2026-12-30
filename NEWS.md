@@ -1,5 +1,14 @@
 # codeagent (development version)
 
+* `codeagent_workspace_toggle_ui()`: "Hide" moves to the right end of the
+  workspace tab strip with a chevron pointing right (panel-right-close); the
+  "show" button points left (panel-right-open). In wide layouts showing the
+  workspace puts it straight back beside the chat (no drawer, no Dock); the
+  drawer stays for narrow layouts. "Hide" is not shown while the chat is
+  collapsed.
+* Dragging the chat's width no longer stalls over iframes (TFL previews):
+  iframes ignore the pointer while bslib's resize is in progress.
+
 * `codeagent_history_store(store, data_shield = NULL)`: for hosts that call
   `shinychat::chat_server()` themselves, wraps their conversation store with the
   protections `codeagent_server(history =)` applies (v1 backup before the

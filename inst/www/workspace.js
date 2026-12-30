@@ -319,29 +319,32 @@
 })();
 
 // codeagent_workspace_toggle_ui(): the workspace beside the chat, or hidden
-// with the chat taking the width; while hidden it opens as a drawer over the
-// chat. Layouts narrower than data-ca-narrow always use the drawer. Classes
-// on the bslib sidebar layout that holds the workspace:
-//   ca-ws-chat-only  hidden by the user (wide)
-//   ca-ws-narrow     narrower than data-ca-narrow
-//   ca-ws-drawer     the drawer is open
-// Controls: "Hide" at the left of the workspace tab strip (side by
-// side); the host's button (".ca-ws-toggle", moved to the chat's top-right
-// corner) opens the drawer while the workspace is hidden; the drawer has
-// "Dock" (back to side by side, wide layouts) and close (also Esc).
+// with the chat taking the width, as an IDE side panel. Classes on the bslib
+// sidebar layout that holds the workspace:
+//   ca-ws-chat-only  hidden by the user (wide layouts)
+//   ca-ws-narrow     narrower than data-ca-narrow: the chat alone
+//   ca-ws-drawer     narrow layouts only: the workspace is open over the chat
+// Controls: "Hide" (panel-right-close, chevron right) at the right end of the
+// workspace tab strip, side by side; while hidden, the host's button
+// (".ca-ws-toggle", panel-right-open, chevron left) in the chat's top-right
+// corner puts the workspace back beside the chat. In narrow layouts that
+// button opens the drawer instead; the drawer closes with its x or Esc.
+// While the chat is collapsed (bslib "<"), "Hide" is not shown.
 (function () {
   "use strict";
   if (window.__caWsToggle) return;
   window.__caWsToggle = true;
   var RECT = '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>';
-  var OPEN = RECT + '<path d="m8 9 3 3-3 3"/>', CLOSE = RECT + '<path d="m10 15-3-3 3-3"/>';
+  // lucide panel-right-close (chevron right) / panel-right-open (chevron left)
+  var CLOSE = RECT + '<path d="m8 9 3 3-3 3"/>', OPEN = RECT + '<path d="m10 15-3-3 3-3"/>';
   function svg(paths) {
     return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
       'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
   }
   function wsEl(btn) { return document.getElementById(btn.getAttribute("data-ca-ws-toggle")); }
   function layoutOf(btn) { var w = wsEl(btn); return w && w.closest(".bslib-sidebar-layout"); }
-  function hidden(l) { return l.classList.contains("ca-ws-narrow") || l.classList.contains("ca-ws-chat-only"); }
+  function narrowed(l) { return l.classList.contains("ca-ws-narrow"); }
+  function hidden(l) { return narrowed(l) || l.classList.contains("ca-ws-chat-only"); }
   function visible(l) { return !hidden(l) || l.classList.contains("ca-ws-drawer"); }
   function tabIds(btn) {
     var w = wsEl(btn);
@@ -365,13 +368,18 @@
     place(btn);
     window.dispatchEvent(new Event("resize"));   // plots / iframes re-measure
   }
-  function hide(btn) { var l = layoutOf(btn); if (!l) return; openChat(l); l.classList.add("ca-ws-chat-only"); l.classList.remove("ca-ws-drawer"); changed(btn); }
-  function dock(btn) { var l = layoutOf(btn); if (!l) return; l.classList.remove("ca-ws-chat-only", "ca-ws-drawer"); changed(btn); }
-  function drawer(btn, on) { var l = layoutOf(btn); if (!l || !hidden(l)) return; l.classList.toggle("ca-ws-drawer", on); changed(btn); }
+  function hide(btn) { var l = layoutOf(btn); if (!l) return; openChat(l); l.classList.add("ca-ws-chat-only"); changed(btn); }
+  // show the workspace: beside the chat (wide), or as the drawer (narrow)
+  function show(btn) {
+    var l = layoutOf(btn); if (!l) return;
+    if (narrowed(l)) l.classList.add("ca-ws-drawer"); else l.classList.remove("ca-ws-chat-only");
+    changed(btn);
+  }
+  function closeDrawer(btn) { var l = layoutOf(btn); if (!l) return; l.classList.remove("ca-ws-drawer"); changed(btn); }
   function measure(btn) {
     var l = layoutOf(btn); if (!l) return;
     var narrow = l.getBoundingClientRect().width < (+btn.getAttribute("data-ca-narrow") || 840);
-    if (narrow !== l.classList.contains("ca-ws-narrow")) {
+    if (narrow !== narrowed(l)) {
       l.classList.toggle("ca-ws-narrow", narrow);
       l.classList.remove("ca-ws-drawer");
       changed(btn);
@@ -396,12 +404,11 @@
     btn.__seen = tabIds(btn); btn.__chatClick = 0; btn.__active = null;
     btn.innerHTML = svg(OPEN) + '<span class="ca-ws-toggle-dot" aria-hidden="true"></span>';
     btn.title = "Show the workspace"; btn.setAttribute("aria-label", "Show the workspace");
-    btn.addEventListener("click", function () { drawer(btn, true); });
+    btn.addEventListener("click", function () { show(btn); });
     w.classList.add("ca-ws-has-hide");
     w.appendChild(button("ca-ws-hide", "Hide the workspace (the chat takes the page)", svg(CLOSE), function () { hide(btn); }));
     var bar = document.createElement("div"); bar.className = "ca-ws-drawer-bar";
-    bar.appendChild(button("ca-ws-drawer-dock", "Show beside the chat", svg(OPEN) + "<span>Dock</span>", function () { dock(btn); }));
-    bar.appendChild(button("ca-ws-drawer-close", "Close the workspace (Esc)", "&times;", function () { drawer(btn, false); }));
+    bar.appendChild(button("ca-ws-drawer-close", "Close the workspace (Esc)", "&times;", function () { closeDrawer(btn); }));
     w.appendChild(bar);
     measure(btn);
     if (window.ResizeObserver) new ResizeObserver(function () { measure(btn); }).observe(l);
@@ -410,9 +417,9 @@
       var now = tabIds(btn), seen = btn.__seen || [];
       if (!visible(lay) && now.some(function (id) { return seen.indexOf(id) < 0; })) btn.classList.add("has-new");
       btn.__seen = now;
-      // a tool card opened in the chat switched the tab: open the drawer on it
+      // a tool card opened in the chat switched the tab: show the workspace on it
       var t = w.querySelector(".ca-ws-tab.is-active"), a = t ? t.getAttribute("data-tab") : null;
-      if (a !== btn.__active && Date.now() - btn.__chatClick < 4000 && !visible(lay)) drawer(btn, true);
+      if (a !== btn.__active && Date.now() - btn.__chatClick < 4000 && !visible(lay)) show(btn);
       btn.__active = a;
     }).observe(w, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   }
@@ -423,7 +430,7 @@
     if (e.target.closest(".bslib-sidebar-layout > .sidebar")) all().forEach(function (b) { b.__chatClick = Date.now(); });
   }, true);
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") all().forEach(function (b) { var l = layoutOf(b); if (l && l.classList.contains("ca-ws-drawer")) drawer(b, false); });
+    if (e.key === "Escape") all().forEach(function (b) { var l = layoutOf(b); if (l && l.classList.contains("ca-ws-drawer")) closeDrawer(b); });
   });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scan); else scan();
   var pending = null;
