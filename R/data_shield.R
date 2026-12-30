@@ -537,7 +537,10 @@ shield_regex <- function(patterns = NULL, include_defaults = TRUE,
 
 
     on_fail = match.arg(on_fail), ignore_case = ignore_case)
-  .new_shield_strategy("scanner", name = "regex", fn = fn)
+  # patterns / ignore_case also go to the prompt edge (scan_prompt()), so one
+  # configured rule set covers what the user types as well as tool results
+  .new_shield_strategy("scanner", name = "regex", fn = fn,
+                       patterns = resolved, ignore_case = ignore_case)
 }
 #' Configure per-tool/agent Data Shield policy
 #'
@@ -833,6 +836,7 @@ DataShield <- R6::R6Class(
       private$strategies <- list()
       private$egress_pipeline <- list()
       private$ingress_pipeline <- list()
+      private$prompt_regex <- NULL
       private$reviewers <- list()
       private$reviewer_factory <- NULL
       private$audit_log <- list()
@@ -1493,7 +1497,7 @@ DataShield <- R6::R6Class(
       t0 <- proc.time()[["elapsed"]]
       emit("regex", "scanning")
       regex_fn <- .data_shield_regex_scanner(
-        .data_shield_default_regex_patterns(),
+        private$prompt_regex %||% .data_shield_default_regex_patterns(),
         replacement = "[REDACTED]",
         on_fail = if (identical(on_fail, "block")) "block" else "redact",
         ignore_case = TRUE)
@@ -1747,6 +1751,7 @@ DataShield <- R6::R6Class(
     dp_budget = NULL,
     strategies = NULL,
     egress_pipeline = NULL,
+    prompt_regex = NULL,
     ingress_pipeline = NULL,
     reviewers = NULL,
     reviewer_factory = NULL,
@@ -1931,6 +1936,13 @@ DataShield <- R6::R6Class(
         private$config$egress_enabled <- TRUE
         private$egress_pipeline[[length(private$egress_pipeline) + 1L]] <- list(
           type = "scanner", name = cfg$name, fn = cfg$fn)
+        # a shield_regex() rule set is the prompt edge's too (later ones add
+        # to / replace same-named rules); without one the built-ins apply
+        if (identical(cfg$name, "regex") && length(cfg$patterns)) {
+          pr <- private$prompt_regex %||% character()
+          pr[names(cfg$patterns)] <- cfg$patterns
+          private$prompt_regex <- pr
+        }
       } else if (identical(type, "ingress")) {
         private$ingress_pipeline[[length(private$ingress_pipeline) + 1L]] <- list(
           type = "scanner", name = cfg$name, fn = cfg$fn)

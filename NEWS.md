@@ -1,5 +1,11 @@
 # codeagent (development version)
 
+* `shield_regex()` rules now apply to what the user types (`scan_prompt()`,
+  the chat input gate) as well as to tool results: one configured rule set
+  for both edges. Before, the prompt edge always used the built-in rules only,
+  so a host's custom patterns never reached the input box. Without a
+  `shield_regex()` strategy the built-ins still apply to the prompt.
+
 * `codeagent_workspace_toggle_ui()`: "Hide" moves to the right end of the
   workspace tab strip with a chevron pointing right (panel-right-close); the
   "show" button points left (panel-right-open). In wide layouts showing the
