@@ -1582,7 +1582,8 @@ DataShield <- R6::R6Class(
       cx <- private$prompt_context
       if (is.list(cx) && "regex" %in% scanners) {
         rules <- if (identical(edge, "prompt")) cx$prompt_rules else cx$output_rules
-        hit <- tryCatch(.data_shield_context_scan(current, cx, rules),
+        win <- if (identical(edge, "prompt")) cx$window else cx$output_window %||% cx$window
+        hit <- tryCatch(.data_shield_context_scan(current, cx, rules, win),
                         error = function(e)
                           stop("data_shield context detector failed: ",
                                conditionMessage(e), call. = FALSE))

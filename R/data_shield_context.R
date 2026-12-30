@@ -20,12 +20,13 @@
 #' A Data Shield strategy for subject-level values the shield cannot look up:
 #' identifiers of a study that is not loaded, written in a shape that other
 #' values (study IDs) share. A *candidate* is a run of letter/digit segments
-#' joined by `-` or `_`: at least 3 segments, at least 2 of them containing a
-#' digit, at least 8 characters. Dates, TFL-style keys (`t_ae_...`) and the
+#' joined by `-` or `_`: at least 3 segments, at least 2 of them all digits,
+#' at least 8 characters (variable names such as `ADSL_TRTGRP1_2` have one). Dates, TFL-style keys (`t_ae_...`) and the
 #' `known_ids` never count. A candidate is flagged when
 #'
 #' * `"columns"`: a subject column name (`columns`) is within `window`
-#'   characters of it, or
+#'   characters of it (`output_window` in tool results and replies, where a
+#'   subject value sits right by its column, as in `"USUBJID": "..."`), or
 #' * `"repeats"`: candidates of the same shape (letters as `A`, digits as `9`)
 #'   occur at least `min_repeats` times in the text, as in a pasted listing.
 #'
@@ -39,8 +40,9 @@
 #' @param columns Subject column names that make a nearby candidate a subject
 #'   value. Matched case-insensitively; a space in a name also matches `_` or
 #'   nothing.
-#' @param window Characters between a column name and a candidate for
-#'   `"columns"`.
+#' @param window,output_window Characters between a column name and a
+#'   candidate for `"columns"`, in the user's input and in tool results /
+#'   replies.
 #' @param min_repeats Same-shape candidates that make `"repeats"` fire.
 #' @param known_ids Values that are never candidates (for example the study IDs
 #'   the host works with).
@@ -56,6 +58,7 @@
 #' shield_context(known_ids = "STUDY-0001-001")
 #' @export
 shield_context <- function(columns = .DATA_SHIELD_CONTEXT_COLUMNS, window = 200L,
+                           output_window = 30L,
                            min_repeats = 3L, known_ids = NULL,
                            prompt_rules = c("columns", "repeats"),
                            output_rules = "columns",
@@ -69,10 +72,12 @@ shield_context <- function(columns = .DATA_SHIELD_CONTEXT_COLUMNS, window = 200L
       !is.character(output_rules) || !all(output_rules %in% rules))
     stop("Rules must be among \"columns\" and \"repeats\".", call. = FALSE)
   stopifnot(is.numeric(window), length(window) == 1L, window >= 0,
+            is.numeric(output_window), length(output_window) == 1L, output_window >= 0,
             is.numeric(min_repeats), length(min_repeats) == 1L, min_repeats >= 2)
   if (!is.null(known_ids) && !is.character(known_ids))
     stop("`known_ids` must be a character vector.", call. = FALSE)
   cfg <- list(columns = columns, window = as.integer(window),
+              output_window = as.integer(output_window),
               min_repeats = as.integer(min_repeats),
               known_ids = unique(toupper(known_ids %||% character())),
               prompt_rules = prompt_rules, output_rules = output_rules,
@@ -91,7 +96,7 @@ shield_context <- function(columns = .DATA_SHIELD_CONTEXT_COLUMNS, window = 200L
   len <- attr(m, "match.length")
   vals <- substring(text, m, m + len - 1L)
   segs <- strsplit(vals, "[-_]")
-  keep <- vapply(segs, function(s) length(s) >= 3L && sum(grepl("[0-9]", s)) >= 2L, logical(1)) &
+  keep <- vapply(segs, function(s) length(s) >= 3L && sum(grepl("^[0-9]+$", s)) >= 2L, logical(1)) &
     nchar(vals) >= 8L &
     !grepl("^[0-9]{4}[-_][0-9]{1,2}[-_][0-9]{1,2}", vals) &          # ISO date / date-time
     !grepl("^[0-9]{1,2}[-_][0-9]{1,2}[-_][0-9]{2,4}$", vals) &       # day-first date
@@ -106,7 +111,7 @@ shield_context <- function(columns = .DATA_SHIELD_CONTEXT_COLUMNS, window = 200L
 
 # Flagged candidates under `rules`: list(n, spans = data.frame(start, end, label),
 # reasons). Reasons name the rule and a count, never a value.
-.data_shield_context_scan <- function(text, cfg, rules) {
+.data_shield_context_scan <- function(text, cfg, rules, window = cfg$window) {
   none <- list(n = 0L, spans = data.frame(start = integer(), end = integer(),
                                           label = character()), reasons = character())
   if (!is.character(text) || length(text) != 1L || !nzchar(text) || !length(rules)) return(none)
@@ -120,7 +125,7 @@ shield_context <- function(columns = .DATA_SHIELD_CONTEXT_COLUMNS, window = 200L
     if (cm[1L] > 0L) {
       cend <- cm + attr(cm, "match.length") - 1L
       near <- vapply(seq_len(nrow(cand)), function(i)
-        any(abs(cand$start[i] - cend) <= cfg$window | abs(cm - cand$end[i]) <= cfg$window),
+        any(abs(cand$start[i] - cend) <= window | abs(cm - cand$end[i]) <= window),
         logical(1))
       if (any(near)) {
         names_seen <- unique(toupper(regmatches(text, list(cm))[[1L]]))
@@ -151,7 +156,7 @@ shield_context <- function(columns = .DATA_SHIELD_CONTEXT_COLUMNS, window = 200L
 .data_shield_context_scanner <- function(cfg) {
   force(cfg)
   function(text, context) {
-    hit <- .data_shield_context_scan(text, cfg, cfg$output_rules)
+    hit <- .data_shield_context_scan(text, cfg, cfg$output_rules, cfg$output_window)
     if (!hit$n)
       return(list(sanitized = text, valid = TRUE, score = 0,
                   spans = hit$spans, action = "pass"))

@@ -16,7 +16,7 @@ test_that("candidates: identifier shapes in, dates / keys / versions / known IDs
   expect_identical(cand("QX-12345-678"), "QX-12345-678")
   expect_identical(cand("XYZ-A100-001-123456-001"), "XYZ-A100-001-123456-001")
   for (x in c("BGB-TEST-001", "2026-12-30", "2026-12-30T08", "30-12-2026", "0.5.1.9000",
-              "t_ae_socpt_grd3", "18-65", "1001", "a3f9c21", "QX-12-AB"))
+              "t_ae_socpt_grd3", "18-65", "1001", "a3f9c21", "QX-12-AB", "ADSL_TRTGRP1_2"))
     expect_length(cand(x), 0L)
 })
 
@@ -84,6 +84,10 @@ test_that("tool results: values next to a column name are replaced; repeats alon
   expect_false(grepl("QX-12345-678", txt, fixed = TRUE))
   expect_match(txt, "[REDACTED]", fixed = TRUE)
   e2 <- sh$scan_egress(ellmer::ContentToolResult(value = "studies: BGB-11111-101 BGB-11111-102 BGB-11111-103"))
+  # a column name further away (a config row mentioning USUBJID) does not count
+  far <- paste0("Study=BGB-22222-101, Condition=", strrep("x", 60), " USUBJID")
+  e3 <- sh$scan_egress(ellmer::ContentToolResult(value = far))
+  expect_match(if (is.character(e3)) e3 else as.character(e3@value), "BGB-22222-101", fixed = TRUE)
   expect_match(if (is.character(e2)) e2 else as.character(e2@value), "BGB-11111-102", fixed = TRUE)
   ev <- sh$audit(); ev <- if (is.data.frame(ev)) ev else do.call(rbind, lapply(ev, as.data.frame))
   expect_true(any(ev$strategy == "context" & ev$action == "redact"))

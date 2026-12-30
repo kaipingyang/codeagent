@@ -7,6 +7,7 @@
 shield_context(
   columns = .DATA_SHIELD_CONTEXT_COLUMNS,
   window = 200L,
+  output_window = 30L,
   min_repeats = 3L,
   known_ids = NULL,
   prompt_rules = c("columns", "repeats"),
@@ -21,8 +22,9 @@ shield_context(
 value. Matched case-insensitively; a space in a name also matches \verb{_} or
 nothing.}
 
-\item{window}{Characters between a column name and a candidate for
-\code{"columns"}.}
+\item{window, output_window}{Characters between a column name and a
+candidate for \code{"columns"}, in the user's input and in tool results /
+replies.}
 
 \item{min_repeats}{Same-shape candidates that make \code{"repeats"} fire.}
 
@@ -47,12 +49,13 @@ A Data Shield scanner strategy specification.
 A Data Shield strategy for subject-level values the shield cannot look up:
 identifiers of a study that is not loaded, written in a shape that other
 values (study IDs) share. A \emph{candidate} is a run of letter/digit segments
-joined by \code{-} or \verb{_}: at least 3 segments, at least 2 of them containing a
-digit, at least 8 characters. Dates, TFL-style keys (\code{t_ae_...}) and the
+joined by \code{-} or \verb{_}: at least 3 segments, at least 2 of them all digits,
+at least 8 characters (variable names such as \code{ADSL_TRTGRP1_2} have one). Dates, TFL-style keys (\code{t_ae_...}) and the
 \code{known_ids} never count. A candidate is flagged when
 \itemize{
 \item \code{"columns"}: a subject column name (\code{columns}) is within \code{window}
-characters of it, or
+characters of it (\code{output_window} in tool results and replies, where a
+subject value sits right by its column, as in \code{"USUBJID": "..."}), or
 \item \code{"repeats"}: candidates of the same shape (letters as \code{A}, digits as \code{9})
 occur at least \code{min_repeats} times in the text, as in a pasted listing.
 }
