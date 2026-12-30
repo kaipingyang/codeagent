@@ -1,5 +1,16 @@
 # codeagent (development version)
 
+* `shield_context()`: a Data Shield strategy for identifier-shaped values the
+  shield cannot look up (for example IDs of a study that is not loaded,
+  written like a study ID). A value of letter/digit segments joined by `-` or
+  `_` is flagged when a subject column name (USUBJID, SUBJID, ...) is near it
+  or the same shape repeats (`min_repeats`, as in a pasted listing). It
+  applies to every edge: the input gate's question card asks the user before
+  sending (`on_prompt = "ask"`; a message held there is stored as a
+  placeholder until sent), and tool results and replies get the flagged values
+  replaced (`on_output`). `known_ids` are never flagged; value_match still
+  runs first, so the loaded study's identifiers are blocked as before.
+
 * `shield_regex()` rules now apply to what the user types (`scan_prompt()`,
   the chat input gate) as well as to tool results: one configured rule set
   for both edges. Before, the prompt edge always used the built-in rules only,

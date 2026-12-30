@@ -837,6 +837,7 @@ DataShield <- R6::R6Class(
       private$egress_pipeline <- list()
       private$ingress_pipeline <- list()
       private$prompt_regex <- NULL
+      private$prompt_context <- NULL
       private$reviewers <- list()
       private$reviewer_factory <- NULL
       private$audit_log <- list()
@@ -1486,11 +1487,14 @@ DataShield <- R6::R6Class(
       pii <- 0L
       out <- function(action, text, score) {
         src <- c(.data_shield_sources(found, spans),
-                 if (pii > 0L) "personal data pattern (e-mail, phone, ID number ...)")
+                 if (pii > 0L) "personal data pattern (e-mail, phone, ID number ...)",
+                 if (!is.null(ctx_reason)) paste0("identifier-shaped values (", ctx_reason, ")"))
         cls <- sub("^.*\x1f", "", unlist(found, use.names = FALSE))
         list(action = action, text = text, matches = total_matches, score = score,
-             sources = src, identifier = any(cls %in% c("identifier", "egress=none")) || length(spans) > 0L)
+             sources = src, identifier = any(cls %in% c("identifier", "egress=none")) || length(spans) > 0L,
+             context = ctx_reason)
       }
+      ctx_reason <- NULL     # set by C (context rules): why the text was flagged
 
       # --- A: value_match against the registered protected-value index ------
       if ("value_match" %in% scanners && is.environment(private$index)) {
@@ -1567,6 +1571,39 @@ DataShield <- R6::R6Class(
           match_count = rx_hits, score = min(1, rx_hits / 5))
       }
       emit("regex", "done", rx_hits, t0)
+      }
+
+      # --- C: context rules (shield_context()): identifier-shaped values next
+      # to a subject column name or repeated as a listing. After value_match
+      # and regex, so a loaded study's identifier is still blocked by A. Where
+      # the caller can ask the user (context$can_ask, the input gate's question
+      # card) the text is returned unchanged with `context` set; elsewhere the
+      # flagged values are replaced.
+      cx <- private$prompt_context
+      if (is.list(cx) && "regex" %in% scanners) {
+        rules <- if (identical(edge, "prompt")) cx$prompt_rules else cx$output_rules
+        hit <- tryCatch(.data_shield_context_scan(current, cx, rules),
+                        error = function(e)
+                          stop("data_shield context detector failed: ",
+                               conditionMessage(e), call. = FALSE))
+        if (hit$n > 0L) {
+          total_matches <- total_matches + hit$n
+          ctx_reason <- paste(hit$reasons, collapse = "; ")
+          act <- if (identical(edge, "prompt")) cx$on_prompt else cx$on_output
+          if (identical(on_fail, "block") || identical(act, "block")) {
+            private$record_event(edge = edge, tool_name = context$tool_name %||% NA_character_,
+              tool_call_id = context$tool_call_id, strategy = "context", action = "block",
+              reason = ctx_reason, match_count = hit$n, score = 1)
+            return(out("block", sprintf("[data_shield] prompt blocked: %s.", ctx_reason), 1))
+          }
+          if (identical(act, "ask") && isTRUE(context$can_ask))
+            return(out("ask", current, min(1, hit$n / 5)))
+          current <- .data_shield_redact_spans(current, hit$spans, cx$replacement)
+          private$record_event(edge = edge, tool_name = context$tool_name %||% NA_character_,
+            tool_call_id = context$tool_call_id, strategy = "context", action = "redact",
+            reason = paste0("identifier-shaped values redacted from ", edge, ": ", ctx_reason),
+            match_count = hit$n, score = min(1, hit$n / 5))
+        }
       }
 
       out(if (total_matches > 0L) "redact" else "pass", current,
@@ -1759,6 +1796,7 @@ DataShield <- R6::R6Class(
     strategies = NULL,
     egress_pipeline = NULL,
     prompt_regex = NULL,
+    prompt_context = NULL,
     ingress_pipeline = NULL,
     reviewers = NULL,
     reviewer_factory = NULL,
@@ -1950,6 +1988,9 @@ DataShield <- R6::R6Class(
           pr[names(cfg$patterns)] <- cfg$patterns
           private$prompt_regex <- pr
         }
+        # a shield_context() rule is the prompt edge's too (scan_prompt(), C)
+        if (identical(cfg$name, "context") && is.list(cfg$context_rule))
+          private$prompt_context <- cfg$context_rule
       } else if (identical(type, "ingress")) {
         private$ingress_pipeline[[length(private$ingress_pipeline) + 1L]] <- list(
           type = "scanner", name = cfg$name, fn = cfg$fn)

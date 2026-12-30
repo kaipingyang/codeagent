@@ -482,6 +482,9 @@ NULL
 .HISTORY_BLOCKED_TEXT <- "[Not stored: this message was blocked by the Data Shield (subject identifiers).]"
 .HISTORY_HELD_TEXT <- paste("[Not stored: this message looked like a table of results;",
                             "the Data Shield held it and it was not sent to the model.]")
+.HISTORY_HELD_CONTEXT_TEXT <- paste("[Not stored: this message looked like subject-level data from",
+                                    "outside the loaded study; the Data Shield held it and it was not",
+                                    "sent to the model.]")
 
 # Messages the user confirmed in the input gate's question card ("Send it to
 # the model"), by text hash, on the session's Chat. Until a held message is
@@ -540,15 +543,19 @@ NULL
              else if (is.character(r$text) && length(r$text) == 1L) r$text
              else .HISTORY_BLOCKED_TEXT
       assign(key, out, envir = cache)
+      # identifier-shaped values in context (shield_context()): held like a table
+      assign(paste0(key, ":context"), !is.null(r) && !is.null(r$context), envir = cache)
     }
+    held_ctx <- isTRUE(cache[[paste0(key, ":context")]])
     # a pasted table the user has not (yet) confirmed sending: not stored. Only
     # where the gate can ask (a Shiny session); without a question card the
     # gate sends it on.
     if (!identical(out, .HISTORY_BLOCKED_TEXT) && identical(policy, "ask") &&
         is.function(settings$shiny_ask_question_fn) &&
-        !is.null(tryCatch(.input_gate_table(text), error = function(e) "?"))) {
+        (held_ctx || !is.null(tryCatch(.input_gate_table(text), error = function(e) "?")))) {
       reg <- .history_sent_registry(chat)
-      if (is.null(reg) || is.null(reg[[key]])) return(.HISTORY_HELD_TEXT)
+      if (is.null(reg) || is.null(reg[[key]]))
+        return(if (held_ctx) .HISTORY_HELD_CONTEXT_TEXT else .HISTORY_HELD_TEXT)
     }
     out
   }

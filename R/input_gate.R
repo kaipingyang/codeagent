@@ -53,7 +53,8 @@ NULL
 #' @keywords internal
 .input_gate_scan_text <- function(shield, text, on_fail = "redact",
                                   on_progress = NULL,
-                                  scanners = c("regex", "value_match")) {
+                                  scanners = c("regex", "value_match"),
+                                  can_ask = TRUE) {
   if (!is.character(text) || length(text) != 1L || !nzchar(text))
     return(list(action = "pass", text = text))
   fail_closed <- function(e) {
@@ -69,6 +70,7 @@ NULL
   # carries `sources` (dataset.column and class, never a value).
   if (identical(on_fail, "ask")) {
     r <- tryCatch(shield$scan_prompt(text, on_fail = "redact", on_progress = on_progress,
+                                     context = list(can_ask = isTRUE(can_ask)),
                                      scanners = scanners), error = fail_closed)
     if (isTRUE(r$identifier)) {
       tryCatch(shield$record_gate("block", paste0("subject identifiers in the message: ",
@@ -79,10 +81,22 @@ NULL
         .data_shield_reason(r$sources),
         " The model must not receive them; look at them in the tool card or preview instead of pasting them into the chat.")))
     }
+    # identifier-shaped values in context (shield_context()), not from the
+    # loaded data: the user confirms first, as for a table
+    if (identical(r$action, "ask") && !is.null(r$context)) {
+      tryCatch(shield$record_gate("ask", paste0("identifier-shaped values: ", r$context)),
+               error = function(e) NULL)
+      return(list(action = "ask", text = r$text %||% text, sources = r$sources,
+                  gate_reason = paste0("identifier-shaped values: ", r$context),
+                  question = sprintf(paste(
+                    "Your message looks like subject-level data that is not from the data loaded here (%s).",
+                    "The model would receive it. Send it to the model as it is?"), r$context)))
+    }
     tab <- .input_gate_table(text)
     if (!is.null(tab)) {
       tryCatch(shield$record_gate("ask", paste0("pasted table: ", tab)), error = function(e) NULL)
       return(list(action = "ask", text = r$text %||% text, sources = r$sources, table = tab,
+                  gate_reason = paste0("pasted table: ", tab),
                   question = sprintf(paste(
                     "Your message looks like a table of results (%s).",
                     "The model is not meant to see result numbers. Send it to the model as it is?"), tab)))
@@ -182,7 +196,7 @@ NULL
 #'   `list(action = "pass", input = input)`.
 #' @keywords internal
 .input_gate_scan <- function(input, settings = list(), chat = NULL,
-                             on_progress = NULL, image_scanner = NULL) {
+                             on_progress = NULL, image_scanner = NULL, can_ask = TRUE) {
   shield <- .input_gate_shield(settings, chat)
   if (is.null(shield)) return(list(action = "pass", input = input))
   on_fail       <- settings$data_shield_prompt_on_fail %||%
@@ -196,30 +210,31 @@ NULL
   # --- bare character scalar (CLI / ink) ---------------------------------
   if (is.character(input) && length(input) == 1L) {
     if (!nzchar(input)) return(list(action = "pass", input = input))
-    r <- .input_gate_scan_text(shield, input, on_fail, on_progress, scanners)
+    r <- .input_gate_scan_text(shield, input, on_fail, on_progress, scanners, can_ask)
     if (identical(r$action, "block"))
       return(list(action = "block", input = input, text = r$text, sources = r$sources))
     return(list(action = r$action, input = r$text %||% input, sources = r$sources,
-                question = r$question, table = r$table))
+                question = r$question, table = r$table, gate_reason = r$gate_reason))
   }
 
   # --- contents list (Shiny: text + Content attachments) -----------------
   if (is.list(input)) {
     out <- input
     agg <- "pass"
-    sources <- character(0); question <- NULL; table <- NULL
+    sources <- character(0); question <- NULL; table <- NULL; gate_reason <- NULL
     for (i in seq_along(input)) {
       el <- input[[i]]
       is_image <- tryCatch(S7::S7_inherits(el, ellmer::ContentImage),
                            error = function(e) FALSE)
       if (is.character(el) && length(el) == 1L && nzchar(el)) {
         # Typed text element: full scan, may redact in place.
-        r <- .input_gate_scan_text(shield, el, on_fail, on_progress, scanners)
+        r <- .input_gate_scan_text(shield, el, on_fail, on_progress, scanners, can_ask)
         if (identical(r$action, "block"))
           return(list(action = "block", input = input, text = r$text, sources = r$sources))
         if (!identical(r$action, "pass")) {
           out[[i]] <- r$text
-          if (identical(r$action, "ask")) { agg <- "ask"; question <- r$question; table <- r$table }
+          if (identical(r$action, "ask")) { agg <- "ask"; question <- r$question; table <- r$table
+                                            gate_reason <- r$gate_reason }
           else if (!identical(agg, "ask")) agg <- "redact"
           sources <- c(sources, r$sources)
         }
@@ -275,7 +290,8 @@ NULL
         }
       }
     }
-    return(list(action = agg, input = out, sources = unique(sources), question = question, table = table))
+    return(list(action = agg, input = out, sources = unique(sources), question = question, table = table,
+                gate_reason = gate_reason))
   }
 
   list(action = "pass", input = input)
@@ -381,7 +397,7 @@ data_shield_ocr_scanner <- function(shield, on_fail = c("block", "pass"),
   if (is.null(.input_gate_shield(settings, chat)))
     return(list(action = "pass", input = input))          # no shield -> no-op
   ig <- tryCatch(
-    .input_gate_scan(input, settings, chat, on_progress, image_scanner),
+    .input_gate_scan(input, settings, chat, on_progress, image_scanner, can_ask = isTRUE(can_ask)),
     error = function(e)
       list(action = "block", input = input,
            text = "[data_shield] input blocked: gate failed (fail-closed)."))

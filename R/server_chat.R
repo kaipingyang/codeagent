@@ -406,7 +406,8 @@ server_chat <- function(input, output, session, chat, settings,
     })()
     }
 
-    # A pasted table of numbers: the user confirms in the question card first.
+    # A pasted table of numbers, or identifier-shaped values in context: the
+    # user confirms in the question card first.
     if (identical(ig$action, "ask")) {
       send <- "Send it to the model"
       return(promises::then(
@@ -414,22 +415,26 @@ server_chat <- function(input, output, session, chat, settings,
         function(answer) {
           shield <- .input_gate_shield(settings, chat)
           tryCatch(shield$record_gate(if (identical(answer, send)) "send" else "dont_send",
-                                      paste0("pasted table: ", ig$table %||% "")), error = function(e) NULL)
+                                      ig$gate_reason %||% paste0("pasted table: ", ig$table %||% "")), error = function(e) NULL)
           if (!identical(answer, send)) {
             # an assistant message ends the chat's waiting state (as a block does)
-            return(.settle_as(show("Not sent: you chose not to send the table to the model."),
-                              "blocked"))
+            if (!is.null(ig$table))
+              return(.settle_as(show("Not sent: you chose not to send the table to the model."),
+                                "blocked"))
+            return(.settle_as(show("Not sent: you chose not to send it to the model."), "blocked"))
           }
           # the user confirmed: the history may now keep the message as sent
           .history_mark_sent(chat, user_contents)
-          note(.input_gate_user_note(list(action = "redact", sources = ig$sources)))
+          # values the user chose to send are not "removed": only other redactions are noted
+          note(.input_gate_user_note(list(action = "redact",
+            sources = ig$sources[!grepl("^identifier-shaped values", ig$sources %||% character())])))
           continue_after_host(ig$input %||% actual_input)
         },
         # the card went away unanswered (session closed, error): not sent, and
         # the audit log says so
         onRejected = function(e) {
           shield <- .input_gate_shield(settings, chat)
-          tryCatch(shield$record_gate("dont_send", paste0("pasted table: ", ig$table %||% "",
+          tryCatch(shield$record_gate("dont_send", paste0(ig$gate_reason %||% paste0("pasted table: ", ig$table %||% ""),
                                                          " (no answer)")), error = function(e2) NULL)
           if (!is.null(ownership))
             return(.settle_as(show("Not sent."), "blocked"))

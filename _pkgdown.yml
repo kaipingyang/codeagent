@@ -216,6 +216,7 @@ reference:
       - shield_egress
       - shield_prompt
       - shield_regex
+      - shield_context
       - shield_ingress
       - shield_tool_policy
       - shield_sandbox
