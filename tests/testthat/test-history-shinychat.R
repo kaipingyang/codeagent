@@ -4,8 +4,8 @@
 
 test_that("without a history owner nothing is bound", {
   session <- shiny::MockShinySession$new()
-  expect_null(.history_owner(session))
-  expect_null(.history_owner(NULL))
+  expect_null(.sc_owner(session))
+  expect_null(.sc_owner(NULL))
   expect_null(.history_bind(session, chat = NULL))
 })
 

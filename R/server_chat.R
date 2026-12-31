@@ -489,30 +489,17 @@ server_chat <- function(input, output, session, chat, settings,
     if (!identical(stream_task$status(), "error")) return()
     o <- turn_owned$ownership
     turn_owned$ownership <- NULL
-    if (!is.null(o) && isTRUE(tryCatch(o$current(), error = function(e) FALSE)))
+    if (!is.null(o) && .sc_receipt_current(o))
       .failed_p <- tryCatch(.show_turn(session, "**Request failed.** The turn could not start.", o),
                             error = function(e) NULL)
     invisible(NULL)   # never end an observer on a promise (it would stall the flush)
   })
 
   shiny::observeEvent(input$chat_user_input, {
-    # shinychat delivers a normalized value in input$chat_user_input: a
-    # contents list (text string, then one Content object per attachment), or
-    # a plain character scalar from older builds. Only an older/alternate
-    # build sends a raw {text, attachments} wire payload that still needs
-    # user_input_contents(). Detect that shape explicitly: calling
-    # user_input_contents() on an ALREADY-normalized contents list wrongly
-    # returns an empty list() -> the message is silently dropped. See
-    # inst/experiments/capture_input/ for the captured evidence.
-    raw_input  <- input$chat_user_input
-    user_contents <-
-      if (is.list(raw_input) && !is.null(raw_input[["text"]])) {
-        tryCatch(utils::getFromNamespace("user_input_contents", "shinychat")(raw_input),
-                 error = function(e) raw_input)
-      } else {
-        raw_input
-      }
-    start_turn(user_contents)
+    # shinychat (>= 0.5.1.9000, DESCRIPTION) delivers a normalized value in
+    # input$chat_user_input: a contents list (text string, then one Content
+    # object per attachment) or a character scalar.
+    start_turn(input$chat_user_input)
   })
 
   # Disable the chat input while streaming, while a local command (e.g.
@@ -535,8 +522,7 @@ server_chat <- function(input, output, session, chat, settings,
   # sends input$chat_cancel). Under history the owner settles the exchange as
   # cancelled first (Retry is then offered), as chat_server() does.
   stop_turn <- function() {
-    owner <- .history_owner(session)
-    if (!is.null(owner)) tryCatch(owner$cancel_stream(), error = function(e) NULL)
+    .sc_cancel(.sc_owner(session))
     if (stream_task$status() == "running") {
       state$interrupt <- TRUE
       .genui_cancel_turn(settings)

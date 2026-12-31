@@ -262,7 +262,7 @@ test_that("shinychat history: a blocked turn concludes its exchange and saves co
   }, {
     srv <- session$userData$srv
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     expect_true(inherits(owner, "HistoryOwnerV2"))
     expect_identical(owner$get_client(), client$chat)     # the real Chat, no copy
     sid <- shiny::isolate(srv$state$session_id)
@@ -290,7 +290,7 @@ test_that("shinychat history: a failed request is recorded as failed (Retry offe
                                              history = .hist_opts(store_dir))
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     suppressWarnings(.hist_send(session, owner, "hello"))
     for (i in 1:100) { later::run_now(0.05); session$flushReact()
       if (!identical(.hist_leaf(owner)@status, "pending")) break }
@@ -352,7 +352,7 @@ test_that("a Data Shield turns an automatic model title off", {
   shiny::testServer(function(input, output, session)
     codeagent_server(input, output, session, client, history = opts), {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     expect_null(owner$.__enclos_env__$private$title_option)
   })
 })

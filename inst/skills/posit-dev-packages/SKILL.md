@@ -101,5 +101,6 @@ pak::pak(c(
 | `btw_tools()` groups | btw | 唯一 Agent owner + Settings 原子组替换 |
 | `tool_result_display()` | shinychat | 官方 display、label/value preview；artifact/sources 留在私有 metadata |
 | `chat_greeting(persistent=TRUE)` | shinychat | New/Delete/Restore 后 greeting 不丢失、不重复 |
-| `allow_attachments=` / `user_input_contents()` | shinychat | `R/ui_panels.R` / `R/server_chat.R` |
+| `allow_attachments=`（`input$chat_user_input` 已是 contents list） | shinychat | `R/ui_panels.R` / `R/server_chat.R` |
+| history 内部接口（`enable_history()` 等） | shinychat | 只经 `R/shinychat_adapter.R`（`.sc_*()`）；清单见 `references/shinychat-internals.md` |
 | `contents_shinychat()` | shinychat | presentation-only legacy replay migration |

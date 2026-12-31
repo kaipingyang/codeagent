@@ -79,7 +79,7 @@ test_that("a shielded reply: the display stored is gated, the model context is r
                                              history = .flow_opts(dir))
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     .flow_send(session, owner, "how is the patient?")
     expect_identical(.flow_leaf(owner)@status, "ok")
     ui <- .flow_record(dir, "messages")
@@ -98,7 +98,7 @@ test_that("a failed request under a shield: failed exchange, raw error withheld"
                                              history = .flow_opts(dir))
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     suppressWarnings(.flow_send(session, owner, "hello"))
     expect_identical(.flow_leaf(owner)@status, "error")
     ui <- .flow_record(dir, "messages")
@@ -119,7 +119,7 @@ test_that("an input-gate block answers the exchange and the next message is admi
                                              history = .flow_opts(dir))
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     .flow_send(session, owner, "look up SUBJECT002")
     expect_identical(.flow_leaf(owner)@status, "ok")
     expect_match(.flow_record(dir, "messages"), "blocked", fixed = TRUE)
@@ -141,7 +141,7 @@ test_that("a pasted table asks first: send, don't send and dismiss all conclude"
                                              history = .flow_opts(dir))
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     state <- session$userData$srv$state
     answer <- function(value) {
       val <- owner$admit_wire_input(list(text = table, client_message_id = paste0("t", sample.int(1e6, 1))),
@@ -171,7 +171,7 @@ test_that("a typeahead local command is an exchange under history", {
                                              history = .flow_opts(dir))
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     defs <- .slash_command_defs(local_echo = TRUE)
     expect_true(isTRUE(Filter(function(d) identical(d$name, "help"), defs)[[1]]$echo))
     session$setInputs(chat_slash_command = list(command = "help", userText = "", echo = TRUE,
@@ -244,7 +244,7 @@ test_that("a shield keeps a host title function, given turns without reminders",
   shiny::testServer(function(input, output, session)
     expect_no_warning(codeagent_server(input, output, session, client, history = opts)), {
     session$flushReact()
-    fn <- .history_owner(session)$.__enclos_env__$private$title_option
+    fn <- .sc_owner(session)$.__enclos_env__$private$title_option
     expect_true(is.function(fn))
     rec <- lapply(list(
       ellmer::Turn("user", list(ellmer::ContentText("first question"),
@@ -272,7 +272,7 @@ test_that("a shield keeps a host title function, given turns without reminders",
     session$userData$srv <- codeagent_server(input, output, session, client, history = opts)
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     .flow_send(session, owner, question)
     for (i in 1:50) { later::run_now(0.02); session$flushReact() }
     # the conversation list the browser is sent
@@ -329,7 +329,7 @@ test_that("a shield turns an automatic title off", {
   shiny::testServer(function(input, output, session)
     codeagent_server(input, output, session, client, history = opts), {
     session$flushReact()
-    expect_null(.history_owner(session)$.__enclos_env__$private$title_option)
+    expect_null(.sc_owner(session)$.__enclos_env__$private$title_option)
   })
 })
 
@@ -337,7 +337,7 @@ test_that("without a shinychat history the chat UI is released", {
   sent <- list()
   session <- list(sendCustomMessage = function(type, msg) sent[[length(sent) + 1L]] <<- list(type, msg),
                   ns = function(x) x)
-  .history_release_composer(session)
+  .sc_release_composer(session)
   expect_identical(sent[[1]][[1]], "shinyChatMessage")
   expect_identical(sent[[1]][[2]]$action$type, "history_update")
   expect_false(sent[[1]][[2]]$action$enabled)
@@ -385,7 +385,7 @@ for (shielded in c(FALSE, TRUE)) local({
       session$flushReact()
       # deferred setup (onFlushed) registers the host tool
       for (i in 1:20) { later::run_now(0.02); session$flushReact() }
-      owner <- .history_owner(session)
+      owner <- .sc_owner(session)
       suppressWarnings(.flow_send(session, owner, "please boom"))
       expect_identical(.flow_leaf(owner)@status, "ok")
       expect_identical(.flow_leaf(owner)@checkpoint, "valid")
@@ -404,7 +404,7 @@ for (shielded in c(FALSE, TRUE)) local({
                        tools = list(.boom_tool()), tool_meta = list(Boom = "read"))
     }, {
       session$flushReact()
-      owner <- .history_owner(session)
+      owner <- .sc_owner(session)
       owner$switch_to(conv)
       for (i in 1:20) { later::run_now(0.02); session$flushReact() }
       roles <- vapply(client2$chat$get_turns(), function(t) t@role, "")
@@ -426,7 +426,7 @@ test_that("a concluded exchange is settled at once, also when the page already c
                                              history = .flow_opts(dir))
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     .flow_send(session, owner, "hello")
     leaf <- owner$record@active_leaf
     expect_identical(.flow_leaf(owner)@checkpoint, "valid")
@@ -463,7 +463,7 @@ test_that("an exchange whose page closed before its stream ended is concluded an
     codeagent_server(input, output, session, client, history = .flow_opts(dir))
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     # admitted and bound, the reply shown, then the page went away: the
     # receipt is no longer current, so shinychat would leave it pending
     owner$admit_wire_input(list(text = "hi", client_message_id = "m1"), function(a) list("hi"))
@@ -490,7 +490,7 @@ test_that("a failed history write is reported in the server log with its cause",
     codeagent_server(input, output, session, client, history = .flow_opts(dir))
   }, {
     session$flushReact()
-    owner <- .history_owner(session)
+    owner <- .sc_owner(session)
     owner$admit_wire_input(list(text = "hi", client_message_id = "m1"), function(a) list("hi"))
     receipt <- owner$bind_stream(client$chat, source = "input")
     client$chat$set_turns(list(ellmer::Turn("user", "hi"), ellmer::Turn("assistant", "hello")))

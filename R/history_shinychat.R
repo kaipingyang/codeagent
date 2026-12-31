@@ -34,25 +34,16 @@ NULL
 # presentation copy: those continue from the session log instead.
 .HISTORY_VALUES_VERSION <- 2L
 
-# A shinychat internal, looked up at call time (pinned by the contract test).
-.shinychat_internal <- function(name) utils::getFromNamespace(name, "shinychat")
-
-# The history owner of the chat in this session, or NULL (no history).
-.history_owner <- function(session, id = "chat") {
-  if (is.null(session)) return(NULL)
-  owner <- tryCatch(.shinychat_internal("resolve_history_owner")(session, id),
-                    error = function(e) NULL)
-  if (inherits(owner, "HistoryOwnerV2")) owner else NULL
-}
+# Every shinychat internal is reached through the adapter in
+# R/shinychat_adapter.R (`.sc_*()`).
 
 # Bind the exchange the owner just admitted to the stream that will answer it.
 # NULL without history; FALSE when the owner refused (nothing to answer: the
 # caller returns without streaming).
 .history_bind <- function(session, chat, source = "input", id = "chat") {
-  owner <- .history_owner(session, id)
+  owner <- .sc_owner(session, id)
   if (is.null(owner)) return(NULL)
-  ownership <- tryCatch(owner$bind_stream(chat, source = source),
-                        error = function(e) NULL)
+  ownership <- .sc_bind(owner, chat, source = source)
   if (is.null(ownership)) return(FALSE)
   .history_live_add(ownership)
   ownership
@@ -63,8 +54,8 @@ NULL
 # stale-tail repair (.history_repair_record()) never touches one of them.
 .history_live <- new.env(parent = emptyenv())
 .history_live_key <- function(ownership) {
-  rid <- tryCatch(ownership$owner$record@id, error = function(e) NULL)
-  nid <- tryCatch(ownership$exchange_id, error = function(e) NULL)
+  rid <- .sc_receipt_record_id(ownership)
+  nid <- .sc_receipt_exchange(ownership)
   if (!is.character(rid) || !is.character(nid)) return(NULL)
   paste(rid, nid, sep = "/")
 }
@@ -88,15 +79,12 @@ NULL
 .show_turn <- function(session, x, ownership = NULL, id = "chat") {
   if (is.null(ownership))
     return(shinychat::chat_append(id, x, session = session))
-  if (!isTRUE(tryCatch(ownership$current(), error = function(e) FALSE))) {
-    tryCatch(ownership$drained(), error = function(e) NULL)
+  if (!.sc_receipt_current(ownership)) {
+    .sc_receipt_drain(ownership)
     .history_live_remove(ownership)
     return(promises::promise_resolve(NULL))
   }
-  gen <- .shinychat_internal("as_generator")(x)
-  p <- .shinychat_internal("chat_append_stream")(
-    id, gen, role = "assistant", icon = NULL, session = session,
-    ownership = ownership)
+  p <- .sc_stream(session, x, ownership, id = id)
   # Conclude (if the page closed first) and settle the exchange as soon as
   # its stream has drained (see .history_conclude_closed() and
   # .history_settle_now()); the stream's own outcome is passed through.
@@ -147,26 +135,17 @@ NULL
 # session, an exchange still pending and still the one responding.
 .history_conclude_closed <- function(session, ownership, status = "ok") {
   if (!isTRUE(tryCatch(session$isClosed(), error = function(e) FALSE))) return(invisible(FALSE))
-  owner <- tryCatch(ownership$owner, error = function(e) NULL)
-  priv <- tryCatch(owner$.__enclos_env__$private, error = function(e) NULL)
-  node_id <- tryCatch(ownership$exchange_id, error = function(e) NULL)
-  record <- tryCatch(owner$record, error = function(e) NULL)
-  if (is.null(priv) || is.null(record) || !is.character(node_id) || length(node_id) != 1L)
+  owner <- .sc_receipt_owner(ownership)
+  node_id <- .sc_receipt_exchange(ownership)
+  record <- .sc_record(owner)
+  if (is.null(owner) || is.null(record) || !is.character(node_id) || length(node_id) != 1L)
     return(invisible(FALSE))
   node <- tryCatch(record@nodes[[node_id]], error = function(e) NULL)
   if (is.null(node) || !identical(node@status, "pending") ||
-      !identical(priv$phases$responding, node_id))
+      !identical(.sc_responding(owner), node_id))
     return(invisible(FALSE))
-  stand_in <- list(client = ownership$client, partial = ownership$partial,
-                   current = function() TRUE, finish = function() invisible())
-  error <- if (identical(status, "ok")) NULL else
-    .shinychat_internal("HIST_V2_ERROR_STREAM_TERMINAL")
-  ok <- tryCatch({
-    shiny::isolate(priv$conclude_exchange(node_id, status, error, ownership$client, stand_in))
-    TRUE
-  }, error = function(e)
+  ok <- tryCatch(.sc_conclude(owner, ownership, node_id, status), error = function(e)
     .history_log_failure("could not save the exchange of a page that closed", node_id, e))
-  priv$phases$responding <- NULL
   invisible(isTRUE(ok))
 }
 
@@ -181,30 +160,28 @@ NULL
 # the same tick the stream drained, through the owner's own settlement (the
 # queued one then finds nothing to do). Returns TRUE when it settled one.
 .history_settle_now <- function(session, ownership) {
-  owner <- tryCatch(ownership$owner, error = function(e) NULL) %||% .history_owner(session)
-  node_id <- tryCatch(ownership$exchange_id, error = function(e) NULL)
-  record <- tryCatch(owner$record, error = function(e) NULL)
+  owner <- .sc_receipt_owner(ownership) %||% .sc_owner(session)
+  node_id <- .sc_receipt_exchange(ownership)
+  record <- .sc_record(owner)
   if (is.null(record) || !is.character(node_id) || length(node_id) != 1L)
     return(invisible(FALSE))
   node <- tryCatch(record@nodes[[node_id]], error = function(e) NULL)
   if (is.null(node) || !identical(node@checkpoint, "candidate") ||
       !node@status %in% c("ok", "error", "cancelled"))
     return(invisible(FALSE))
-  priv <- tryCatch(owner$.__enclos_env__$private, error = function(e) NULL)
-  if (is.null(priv)) return(invisible(FALSE))
+  if (is.null(.sc_private(owner))) return(invisible(FALSE))
   closed <- isTRUE(tryCatch(session$isClosed(), error = function(e) TRUE))
   ok <- tryCatch({
     if (!closed) {
       # The owner's settlement: values, valid checkpoint, metadata, title.
-      shiny::withReactiveDomain(session, shiny::isolate(
-        priv$settle_response(node_id, record@id)))
+      .sc_settle(session, owner, node_id, record@id)
     } else {
       # The page already went away (its close was processed before the
       # stream's promise chain ended), and the owner settles only an open
       # session. Do its record part: capture the values, mark the checkpoint
       # valid, write the record straight to the store (nothing is announced
       # to a closed page).
-      .history_settle_closed(owner, priv, record, node_id)
+      .sc_settle_closed(owner, record, node_id)
     }
     TRUE
   }, error = function(e) {
@@ -212,35 +189,13 @@ NULL
                          node_id, e)
     NA
   })
-  settled <- !identical(tryCatch(owner$record@nodes[[node_id]]@checkpoint,
+  settled <- !identical(tryCatch(.sc_record(owner)@nodes[[node_id]]@checkpoint,
                                  error = function(e) ""), "candidate")
   # The owner's settlement returns without a word when it no longer applies
   # (another conversation opened meanwhile, the page detached, a child added).
   if (isTRUE(ok) && !settled)
     .history_log_failure("the exchange was not settled; it stays a candidate checkpoint", node_id)
   invisible(isTRUE(ok) && settled)
-}
-
-.history_settle_closed <- function(owner, priv, record, node_id) {
-  if (isTRUE(.shinychat_internal("hist_v2_has_children")(record, node_id))) return(invisible(FALSE))
-  captured <- shiny::isolate(priv$capture_values(record, node_id))
-  captured@nodes[[node_id]]@checkpoint <- "valid"
-  captured@response_count <- captured@response_count + 1L
-  snapshot <- .shinychat_internal("hist_v2_detach_record")(captured)   # validates it too
-  priv$store$put(owner$partition, snapshot)
-  owner$record <- captured
-  invisible(TRUE)
-}
-
-# No history owner will drive this chat: tell the browser, as chat_server(
-# history = FALSE) does, so a chat UI built with history = TRUE does not keep
-# its send box locked waiting for one.
-.history_release_composer <- function(session, id = "chat") {
-  tryCatch(.shinychat_internal("send_chat_action")(
-    id, list(type = "history_update", enabled = FALSE,
-             conversations = list(), active_id = NULL),
-    session = session), error = function(e) NULL)
-  invisible(NULL)
 }
 
 # A promise of `value` once `p` settled either way.
@@ -264,17 +219,9 @@ NULL
 # its display and reports the failure to the owner itself, as shinychat's
 # own failure path does, and then ends normally. Falls back to throwing.
 .history_fail_exchange <- function(session, ownership, id = "chat") {
-  ok <- tryCatch({
-    code <- .shinychat_internal(if (isTRUE(ownership$streamed()))
-      "HIST_V2_ERROR_STREAM_TERMINAL" else "HIST_V2_ERROR_STREAM_START")
-    shinychat::chat_append_message(id, list(role = "assistant", content = ""),
-                                   chunk = "end", operation = "append", session = session)
-    ownership$set_open(FALSE)
-    ownership$owner$on_response_error(code, ownership = ownership)
-    TRUE
-  }, error = function(e)
+  ok <- tryCatch(.sc_fail(session, ownership, id = id), error = function(e)
     .history_log_failure("could not record the failed exchange; failing its stream instead",
-                         tryCatch(ownership$exchange_id, error = function(e2) NULL), e))
+                         .sc_receipt_exchange(ownership), e))
   if (!isTRUE(ok)) stop(.history_request_failed())
   invisible(TRUE)
 }
@@ -364,9 +311,8 @@ NULL
 # FALSE while a reply runs (pending) and for read-only views. Never errors.
 .history_followup_denied <- function(owner) {
   isTRUE(tryCatch({
-    priv <- owner$.__enclos_env__$private
-    record <- owner$record
-    if (is.null(record) || isTRUE(priv$isolated) || !is.null(priv$restriction)) return(FALSE)
+    record <- .sc_record(owner)
+    if (is.null(record) || .sc_view_restricted(owner)) return(FALSE)
     leaf <- .history_active_leaf(record)
     !is.null(.history_slot(leaf, "input")) &&
       identical(.history_slot(leaf, "checkpoint"), "invalid") &&
@@ -386,7 +332,7 @@ NULL
   shown <- new.env(parent = emptyenv())
   shown$value <- NA
   shiny::observe({
-    tryCatch(owner$conversation_id(), error = function(e) NULL)
+    tryCatch(.sc_conversation_id(owner), error = function(e) NULL)
     denied <- shiny::isolate(.history_followup_denied(owner))
     if (identical(denied, shown$value)) return(invisible(NULL))
     shown$value <- denied
@@ -743,12 +689,8 @@ NULL
 # Directory of conversation `id` in a FileConversationStore (NULL for another
 # kind of store). Uses the store's own path functions (pinned by
 # tests/testthat/test-shinychat-contract.R).
-.history_conversation_dir <- function(store, partition, id) {
-  if (!inherits(store, "FileConversationStore")) return(NULL)
-  tryCatch(.shinychat_internal("safe_conv_path")(
-    store$.__enclos_env__$private$partition_dir(partition), id),
-    error = function(e) NULL)
-}
+.history_conversation_dir <- function(store, partition, id)
+  .sc_conversation_dir(store, partition, id)
 
 .history_file_schema <- function(file) {
   raw <- tryCatch(jsonlite::fromJSON(file, simplifyVector = FALSE), error = function(e) NULL)
@@ -972,7 +914,7 @@ codeagent_history_store <- function(store, data_shield = NULL, stale_after = NUL
   host_scrub <- NULL
   if (inherits(st, ".HistoryRepairStore")) { host_scrub <- st$scrub; st <- st$inner }
   options$store <- .HistoryRepairStore$new(
-    .shinychat_internal("resolve_store")(st), .history_stale_after(options),
+    .sc_resolve_store(st), .history_stale_after(options),
     scrub = host_scrub %||% .history_scrubber(settings, chat))
 
   # Titles. "auto" asks the model for a title and shows it without the Data
@@ -1032,7 +974,7 @@ codeagent_history_store <- function(store, data_shield = NULL, stale_after = NUL
   }
 
   shiny::isolate(state$history_ready <- FALSE)
-  .shinychat_internal("enable_history")(
+  .sc_enable(
     "chat", chat, options = options, session = session,
     settled_hook = settled,
     response_hooks = list(
@@ -1041,12 +983,12 @@ codeagent_history_store <- function(store, data_shield = NULL, stale_after = NUL
       start  = function(user_input) core$start_turn(user_input),
       busy   = core$busy,
       commit = function(content) invisible(NULL)))
-  owner <- .history_owner(session)
+  owner <- .sc_owner(session)
   if (is.null(owner))
     stop("shinychat did not attach a history owner.", call. = FALSE)
 
-  owner$add_save_callback(function(values) {
-    live$conversation <- tryCatch(shiny::isolate(owner$conversation_id()),
+  .sc_on_save(owner, function(values) {
+    live$conversation <- tryCatch(shiny::isolate(.sc_conversation_id(owner)),
                                   error = function(e) live$conversation)
     values$codeagent_history <- .HISTORY_VALUES_VERSION
     values$codeagent_session_id <- shiny::isolate(state$session_id)
@@ -1061,8 +1003,8 @@ codeagent_history_store <- function(store, data_shield = NULL, stale_after = NUL
 
   .history_watch_hint(session, owner)
 
-  owner$add_restore_callback(function(values) {
-    conv <- tryCatch(shiny::isolate(owner$conversation_id()), error = function(e) NULL)
+  .sc_on_restore(owner, function(values) {
+    conv <- tryCatch(shiny::isolate(.sc_conversation_id(owner)), error = function(e) NULL)
     .history_restore_values(values, chat, settings, state, cwd,
                             operation = .history_operation(owner),
                             other_conversation = !identical(conv, live$conversation),
@@ -1083,7 +1025,7 @@ codeagent_history_store <- function(store, data_shield = NULL, stale_after = NUL
 # admits the replacement next), "navigate" (branch switch) or "open"
 # (opening a conversation, page load).
 .history_operation <- function(owner) {
-  phases <- tryCatch(owner$.__enclos_env__$private$phases, error = function(e) NULL)
+  phases <- .sc_phases(owner)
   if (!is.null(phases$staging)) return("resubmit")
   if (isTRUE(phases$replaying)) return("navigate")
   "open"

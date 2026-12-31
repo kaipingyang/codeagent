@@ -8,15 +8,36 @@
 # fails here, before a user's history is affected. Run first when bumping the
 # shinychat SHA.
 
-skip_if_old_shinychat <- function() {
-  skip_if_not(utils::packageVersion("shinychat") >= "0.5.1.9000",
-              "shinychat < 0.5.1.9000 has no exchange-tree history")
+# The contract holds for one shinychat build: the SHA pinned in DESCRIPTION
+# (Remotes). Any other installed build fails every test here (it does not
+# skip): the internals below are not a public API and may differ.
+pinned_shinychat_sha <- function() {
+  rem <- utils::packageDescription("codeagent")$Remotes %||% ""
+  m <- regmatches(rem, regexpr("posit-dev/shinychat/pkg-r@[0-9a-f]{40}", rem))
+  if (length(m)) sub("^.*@", "", m) else NA_character_
 }
+
+require_pinned_shinychat <- function() {
+  pinned <- pinned_shinychat_sha()
+  installed <- utils::packageDescription("shinychat")$RemoteSha %||% NA_character_
+  if (!identical(installed, pinned)) {
+    fail(sprintf("installed shinychat %s (RemoteSha %s) is not the pinned build %s",
+                 utils::packageVersion("shinychat"), installed, pinned))
+    skip("not the pinned shinychat")
+  }
+  invisible(TRUE)
+}
+
+test_that("the installed shinychat is the build pinned in DESCRIPTION", {
+  expect_match(pinned_shinychat_sha(), "^[0-9a-f]{40}$")
+  require_pinned_shinychat()
+  succeed()
+})
 
 sc <- function(name) utils::getFromNamespace(name, "shinychat")
 
 test_that("the internals codeagent calls exist with the formals it uses", {
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   expect_identical(names(formals(sc("enable_history"))),
                    c("id", "client", "options", "session", "settled_hook",
                      "response_hooks"))
@@ -28,7 +49,7 @@ test_that("the internals codeagent calls exist with the formals it uses", {
 })
 
 test_that("history_options() keeps the fields codeagent reads and sets", {
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   opts <- shinychat::history_options(title = NULL)
   expect_s3_class(opts, "chat_history_config")
   expect_true(all(c("restore_mode", "store", "scope", "title", "max_store_mb")
@@ -38,7 +59,7 @@ test_that("history_options() keeps the fields codeagent reads and sets", {
 })
 
 test_that("the owner takes the response hooks codeagent passes", {
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   init <- sc("HistoryOwnerV2")$public_methods$initialize
   expect_true(all(c("settled_hook", "response_hooks") %in% names(formals(init))))
   body_src <- paste(deparse(body(init)), collapse = "\n")
@@ -49,7 +70,7 @@ test_that("the owner takes the response hooks codeagent passes", {
 })
 
 test_that("a bound receipt has the fields codeagent uses; values are captured", {
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   client <- ellmer::chat_anthropic(model = "claude-sonnet-4-6")
   saved <- 0L
   shiny::testServer(function(input, output, session) {
@@ -83,7 +104,7 @@ test_that("a bound receipt has the fields codeagent uses; values are captured", 
 test_that("the owner's phases tell codeagent which operation restores", {
   # .history_operation(): staging = Edit / Retry, replaying = branch switch,
   # restoring_values = open.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   pm <- sc("HistoryOwnerV2")$public_methods
   priv <- sc("HistoryOwnerV2")$private_methods
   src <- function(f) paste(deparse(f), collapse = "\n")
@@ -94,7 +115,7 @@ test_that("the owner's phases tell codeagent which operation restores", {
 })
 
 test_that("restoring writes the recorded system prompt back (codeagent re-applies its own)", {
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   priv <- sc("HistoryOwnerV2")$private_methods
   expect_match(paste(deparse(priv$apply_model), collapse = "\n"),
                "private$client$set_system_prompt", fixed = TRUE)
@@ -103,14 +124,14 @@ test_that("restoring writes the recorded system prompt back (codeagent re-applie
 })
 
 test_that("values are captured again when an exchange settles", {
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   priv <- sc("HistoryOwnerV2")$private_methods
   expect_match(paste(deparse(priv$settle_response), collapse = "\n"),
                "private$capture_values(record, node_id)", fixed = TRUE)
 })
 
 test_that("the history owner has the methods codeagent calls", {
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   owner <- sc("HistoryOwnerV2")
   methods <- names(owner$public_methods)
   expect_true(all(c("bind_stream", "cancel_stream", "add_save_callback",
@@ -128,7 +149,7 @@ test_that("a stopped exchange is captured only when the last user turn is the ty
   # Why codeagent removes its <system-reminder> from a stopped turn
   # (.history_unremind_stopped_turn()): shinychat compares the sent text with
   # the accepted input.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   src <- paste(deparse(sc("HistoryOwnerV2")$private_methods$stopped_tail_matches),
                collapse = "\n")
   expect_match(src, "identical(sent, accepted)", fixed = TRUE)
@@ -145,7 +166,7 @@ test_that("recorded turns: what shinychat's capture accepts, and what codeagent 
   # now survive; values with closures (bslib cards, tagFunction(), widgets)
   # still do not, and a POSIXlt overflows its external-pointer scan.
   # codeagent's normalizer records those as static HTML / POSIXct.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   capture <- function(extra) {
     res <- ellmer::ContentToolResult("x", extra = extra,
                                      request = ellmer::ContentToolRequest("r", "T", list()))
@@ -169,7 +190,7 @@ test_that("recorded turns: what shinychat's capture accepts, and what codeagent 
 })
 
 test_that("save callbacks must return the values list (codeagent's does)", {
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   expect_warning(out <- sc("call_on_save")(function(values) NULL, list(a = 1)),
                  "returned NULL")
   expect_identical(out, list(a = 1))
@@ -184,7 +205,7 @@ test_that("a failed exchange can be concluded without a throwing stream", {
   # also show shiny::showNotification() with the error; codeagent shows its
   # own message, closes the display and reports the failure as shinychat's
   # failure path does.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   expect_match(paste(deparse(shinychat:::chat_append_stream), collapse = "\n"),
                "shiny::showNotification", fixed = TRUE)
   expect_match(paste(deparse(sc("settle_failed_ownership")), collapse = "\n"),
@@ -201,7 +222,7 @@ test_that("settlement: what .history_settle_now() relies on", {
   # A concluded exchange stays a candidate until the next flush (an input's
   # settlement does not request one), and save_on_disconnect saves only a
   # valid leaf -- so codeagent settles at once through these pieces.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   owner <- sc("HistoryOwnerV2")
   priv <- owner$private_methods
   src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
@@ -223,7 +244,7 @@ test_that("conclusion: what .history_conclude_closed() relies on", {
   # A receipt is not current once the session closed, and the conclusion
   # returns before writing for a non-current receipt; codeagent concludes a
   # closed page's exchange through a stand-in receipt.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   priv <- sc("HistoryOwnerV2")$private_methods
   src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
   expect_identical(names(formals(priv$conclude_exchange)),
@@ -243,7 +264,7 @@ test_that("an interrupted conversation (dead process) opens read-only", {
   # last exchange is pending or a candidate, so the opened record is an
   # isolated, display-only view (codeagent relies on this, see
   # tests/e2e/verify-shinychat-history.R).
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
   expect_match(src(sc("hist_v2_record_requires_isolation")),
                "!hist_v2_node_is_restorable(record@nodes[[leaf]])", fixed = TRUE)
@@ -255,7 +276,7 @@ test_that("shinychat reports its own failed history writes to the page", {
   # Why codeagent adds a notification only where shinychat does not: a failed
   # settle is retried by the queued settlement, which notifies; notify_error()
   # shows a fixed text and logs the cause.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
   expect_match(src(sc("notify_error")), "shiny::showNotification(prefix, type = \"error\", duration = NULL)", fixed = TRUE)
   expect_match(src(sc("HistoryOwnerV2")$private_methods$schedule_settlement),
@@ -267,7 +288,7 @@ test_that("stale-tail repair: the store and record shape it relies on", {
   # edits the stored list. Pinned: the store resolution, the methods the
   # owner calls on a store, the record fields read and written, and that an
   # error + invalid leaf restores selected with Retry.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
   expect_identical(names(formals(sc("resolve_store"))), "store")
   expect_s3_class(sc("resolve_store")("memory"), "ConversationStore")
@@ -311,7 +332,7 @@ test_that("a host title function is called as title_fn(recorded_turns)", {
   # Why codeagent wraps a host title function with .history_title_fn(): it is
   # handed the recorded (contents_record()) turns of the first exchange, the
   # ones that carry codeagent's injected <system-reminder> blocks.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   src <- paste(deparse(sc("HistoryOwnerV2")$private_methods$retitle), collapse = "\n")
   expect_match(src, "turns <- hist_v2_resolve_turns(record)", fixed = TRUE)
   expect_match(src, "generate_title(if (is.function(option))", fixed = TRUE)
@@ -330,7 +351,7 @@ test_that("what the unfinished-reply hint relies on", {
   # .history_followup_denied() mirrors shinychat's refusal of a typed
   # follow-up; .history_watch_hint() re-checks on conversation_id(), which
   # every navigation update invalidates.
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   src <- function(f) paste(deparse(f), collapse = "\n")
   o <- sc("HistoryOwnerV2")
   expect_match(src(sc("hist_v2_node_denies_typed_followup")),
@@ -351,7 +372,7 @@ test_that("what the unfinished-reply hint relies on", {
 
 test_that("history safety: the FileConversationStore internals the v1 backup relies on", {
   # .history_conversation_dir() / .history_backup_v1() / .history_get_noting_lost()
-  skip_if_old_shinychat()
+  require_pinned_shinychat()
   src <- function(f) gsub("\\s+", " ", paste(deparse(f), collapse = " "))
   fcs <- shinychat::FileConversationStore
   expect_true(is.function(fcs$private_methods$partition_dir))
@@ -363,4 +384,22 @@ test_that("history safety: the FileConversationStore internals the v1 backup rel
   expect_match(src(sc("history_warn_malformed_jsonl")), "Skipping malformed JSONL line", fixed = TRUE)
   # a record's typed message: nodes[[id]]$input$segments[[k]]$content
   expect_match(src(sc("hist_v2_node_to_list")), "input = ", fixed = TRUE)
+})
+
+test_that("shinychat internals are reached only through the adapter", {
+  # R/shinychat_adapter.R is the one file that may name a shinychat internal,
+  # call a history owner's or a receipt's methods, or read private fields.
+  dir <- test_path("..", "..", "R")
+  skip_if_not(dir.exists(dir), "source tree only (skipped in R CMD check)")
+  files <- setdiff(list.files(dir, "\\.R$", full.names = TRUE),
+                   file.path(dir, "shinychat_adapter.R"))
+  for (f in files) {
+    src <- readLines(f, warn = FALSE)
+    src <- src[!grepl("^\\s*#", src)]
+    expect_false(any(grepl("shinychat:::|getFromNamespace\\([^)]*\"shinychat\"", src)),
+                 info = basename(f))
+    expect_false(any(grepl(".shinychat_internal(", src, fixed = TRUE)), info = basename(f))
+    expect_false(any(grepl("\\b(owner|ownership|receipt)\\$[A-Za-z_]+", src, perl = TRUE)),
+                 info = basename(f))
+  }
 })

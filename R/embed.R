@@ -416,7 +416,7 @@ codeagent_server <- function(input, output, session, client, tools = list(),
   if (inherits(history, "chat_history_config"))
     .enable_shinychat_history(input, session, client$chat, core, history,
                               greeting = greeting, on_restore = on_restore)
-  else .history_release_composer(session)
+  else .sc_release_composer(session)
   if (!is.null(modes))
     .serve_host_modes(input, client$chat, core, modes)
   if (!is.null(themes)) .serve_host_themes(input, session, themes, on_theme)

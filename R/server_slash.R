@@ -87,7 +87,7 @@ NULL
 # Send the command definitions to the client typeahead (shinychat protocol).
 .send_slash_commands <- function(session, cwd = getwd(), id = "chat", skills = NULL) {
   defs <- tryCatch(.slash_command_defs(cwd, skills,
-                                       local_echo = !is.null(.history_owner(session, id))),
+                                       local_echo = !is.null(.sc_owner(session, id))),
                    error = function(e) list())
   if (!length(defs)) return(invisible(FALSE))
   resolved <- tryCatch(session$ns(id), error = function(e) id)
@@ -147,14 +147,12 @@ server_slash <- function(input, session, cwd = getwd(), id = "chat",
     # like a typed message: the owner admits it (answering the browser, which
     # holds it) and the turn answers that exchange, as chat_server() does.
     # start_turn() runs local commands with the exchange's stream.
-    owner <- .history_owner(session, id)
+    owner <- .sc_owner(session, id)
     if (!is.null(owner) && isTRUE(input[[paste0(id, "_slash_command")]]$echo)) {
       val <- paste0("/", parsed$name,
                     if (nzchar(parsed$args)) paste0(" ", parsed$args) else "")
       data <- input[[paste0(id, "_slash_command")]]
-      admitted <- tryCatch(owner$admit_wire_input(data, function(attachments) val,
-                                                  source = "slash"),
-                           error = function(e) NULL)
+      admitted <- .sc_admit_slash(owner, data, val)
       if (!is.null(admitted) && is.function(start_turn))
         tryCatch(start_turn(admitted, source = "slash"), error = function(e) NULL)
       return()
