@@ -3,8 +3,8 @@
 codeagent runs its own chat loop (permission gate, hooks, Data Shield,
 compaction, citations) instead of `shinychat::chat_server()`, but drives
 shinychat's exchange-tree history the way `chat_server()` does. That needs the
-internals below (shinychat pinned in `DESCRIPTION`; currently the head of
-posit-dev/shinychat#503). Every one is pinned by
+internals below (shinychat pinned in `DESCRIPTION`; currently `df5f782`, the
+merge of posit-dev/shinychat#503). Every one is pinned by
 `tests/testthat/test-shinychat-contract.R`. This list is the basis for asking
 upstream for a public API for apps that run their own chat loop.
 
@@ -117,3 +117,13 @@ test, candidates for the same upstream request):
   app, shinychat's own store tools, an export), and providers would need
   the subclass serialised as text anyway. `ContentText` has no slot for a
   marker of its own (only `@text` is recorded). Decided 2026-12-17.
+- The composer stays gated on the `settled_hook` of `enable_history()` (#1),
+  not on the public `chat$history$on_ready()` (posit-dev/shinychat#500,
+  in `df5f782`). `on_ready` is a field of the `history` object that only
+  `chat_server()` returns; without `chat_server()` it is reachable only as the
+  owner's own `add_ready_callback()` -- another internal, so switching would
+  not shrink this list. It also cannot replace the hook: it fires once, for
+  the initial decision only, one flush after admission opened
+  (`session$onFlushed()` after `notify_settled()`), while codeagent needs the
+  hook on every New chat too (state reset, greeting), and unlocking at the
+  hook is the tick admission opens. Decided 2026-12-31.

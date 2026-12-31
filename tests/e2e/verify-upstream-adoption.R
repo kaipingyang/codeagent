@@ -64,7 +64,7 @@ mandatory_preflight <- function(start_wd) {
     btw = c(version = "1.5.1.9000",
             sha = "e7afd8cf36ab7241875b7c81378dbbfb8d47a26b"),
     shinychat = c(version = "0.5.1.9000",
-                  sha = "eaed094a06e94cbb8d0277ef3d5b0317f7cafc71"),
+                  sha = "df5f782d42db6500f01e0884a470b87fe5937671"),
     shiny = c(version = "1.16.0.9000",
               sha = "44441410d0ba7898a7131e5b5d381773a53e09e6"),
     bslib = c(version = "0.12.0.9000",

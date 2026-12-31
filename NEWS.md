@@ -112,10 +112,9 @@
   `title = "auto"` is turned off) and, with or without a shield, receives
   the recorded turns without the injected reminder blocks.
 
-* shinychat is pinned to `eaed094`, the head of the open upstream PR
+* shinychat is pinned to `df5f782`, the shinychat main commit that merged
   posit-dev/shinychat#503 (fixes #496: history compares turns through
-  `serializeJSON()`, and a tool call that threw is stored as messages). Re-pin
-  to the merged commit once #503 lands. Deployed apps install shinychat from
+  `serializeJSON()`, and a tool call that threw is stored as messages). Deployed apps install shinychat from
   the mirror repository kaipingyang/shinychat-pkg-r-mirror, because Posit
   Connect's packrat cannot install a monorepo subdirectory.
 
