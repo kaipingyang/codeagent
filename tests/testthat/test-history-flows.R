@@ -41,12 +41,11 @@ skip_if_not(utils::packageVersion("shinychat") >= "0.5.1.9000")
   store = shinychat::FileConversationStore$new(dir = dir))
 
 .flow_pump <- function(session, owner, n = 200) {
-  for (i in seq_len(n)) {
-    later::run_now(0.02); session$flushReact()
+  wait_until(function() {
     rec <- owner$record
-    if (!is.null(rec) && !identical(rec@nodes[[rec@active_leaf]]@status, "pending") &&
-        !.stream_is_running(session$userData$srv$stream_task)) break
-  }
+    !is.null(rec) && !identical(rec@nodes[[rec@active_leaf]]@status, "pending") &&
+      !.stream_is_running(session$userData$srv$stream_task)
+  }, flush = session$flushReact, timeout = max(15, n * 0.05), step = 0.02)
 }
 
 .flow_send <- function(session, owner, text) {
@@ -147,7 +146,7 @@ test_that("a pasted table asks first: send, don't send and dismiss all conclude"
       val <- owner$admit_wire_input(list(text = table, client_message_id = paste0("t", sample.int(1e6, 1))),
                                     function(a) list(table))
       session$setInputs(chat_user_input = val)
-      for (i in 1:20) { later::run_now(0.02); session$flushReact() }
+      wait_until(flush = session$flushReact, timeout = 2, step = 0.02)
       expect_identical(shiny::isolate(state$pending_interaction$type), "question")
       expect_identical(.flow_leaf(owner)@status, "pending")
       if (identical(value, "dismiss")) .clear_interactions(state) else .resolve_pending(state, value)
@@ -274,7 +273,7 @@ test_that("a shield keeps a host title function, given turns without reminders",
     session$flushReact()
     owner <- .sc_owner(session)
     .flow_send(session, owner, question)
-    for (i in 1:50) { later::run_now(0.02); session$flushReact() }
+    wait_until(flush = session$flushReact, timeout = 2, step = 0.02)
     # the conversation list the browser is sent
     got$listed <- as.character(jsonlite::toJSON(
       owner$.__enclos_env__$private$list_records(), auto_unbox = TRUE))
@@ -384,7 +383,7 @@ for (shielded in c(FALSE, TRUE)) local({
     }, {
       session$flushReact()
       # deferred setup (onFlushed) registers the host tool
-      for (i in 1:20) { later::run_now(0.02); session$flushReact() }
+      wait_until(flush = session$flushReact, timeout = 2, step = 0.02)
       owner <- .sc_owner(session)
       suppressWarnings(.flow_send(session, owner, "please boom"))
       expect_identical(.flow_leaf(owner)@status, "ok")
@@ -406,7 +405,7 @@ for (shielded in c(FALSE, TRUE)) local({
       session$flushReact()
       owner <- .sc_owner(session)
       owner$switch_to(conv)
-      for (i in 1:20) { later::run_now(0.02); session$flushReact() }
+      wait_until(flush = session$flushReact, timeout = 2, step = 0.02)
       roles <- vapply(client2$chat$get_turns(), function(t) t@role, "")
       expect_true(length(roles) >= 4L)
       results <- unlist(lapply(client2$chat$get_turns(), function(t)

@@ -302,7 +302,8 @@ check_tool_error <- function(b, layout, shield, app) {
   send_and_wait(b, "after the boom", paste(layout, "next message after a throwing tool"))
   if (identical(layout, "dsh")) {
     # Settled as the stream drained: no later flush needed.
-    Sys.sleep(1)
+    deadline <- Sys.time() + 5
+    while (!checkpoints_valid(app) && Sys.time() < deadline) Sys.sleep(0.1)
     assert(checkpoints_valid(app), layout, ": an exchange without a valid checkpoint")
     invisible(b$Page$reload())
     wait_for(b, sprintf("%s?.textContent.includes('please boom') && %s.textContent.includes('after the boom')",

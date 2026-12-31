@@ -689,7 +689,7 @@ test_that("async egress ask resolves choice and times out to redact", {
     expect_true(inherits(p,"promise"))
     value <- NULL; done <- FALSE
     promises::then(p,function(x){value <<- x;done <<- TRUE})
-    for(i in 1:200){later::run_now(0.01);if(done)break}
+    wait_until(function() done, timeout = 2, step = 0.01)
     expect_true(done); value
   }
   blocked <- DataShield$new(strategies=list(
@@ -751,7 +751,7 @@ test_that("reviewer async decision returns a promise", {
   value<-NULL;done<-FALSE;promises::then(p,function(x){value<<-x;done<<-TRUE})
   # tolerate stray bad callbacks left in the shared global later loop by
   # earlier async tests; poll only needs to settle our own promise.
-  for(i in 1:100){tryCatch(later::run_now(.01),error=function(e)NULL);if(done)break}
+  wait_until(function() done, timeout = 2, tolerate_errors = TRUE)
   expect_true(done); expect_identical(value$action,"ask")
 })
 

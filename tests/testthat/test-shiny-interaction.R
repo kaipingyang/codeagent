@@ -25,7 +25,7 @@ test_that(".asyncify_gated_tool awaits an async ask_fn and runs the tool on allo
   promises::then(promises::as.promise(pr),
                  function(v) { out <<- v; done <<- TRUE },
                  function(e) { out <<- e; done <<- TRUE })
-  for (i in 1:200) { later::run_now(0.01); if (done) break }
+  wait_until(function() done, timeout = 2, step = 0.01)
 
   expect_true(done)
   expect_true(file.exists(tmp))
@@ -52,7 +52,7 @@ test_that(".asyncify_gated_tool rejects cleanly when the ask_fn denies", {
   promises::then(promises::as.promise(pr),
                  function(v) { out <<- v; done <<- TRUE },
                  function(e) { out <<- e; done <<- TRUE })
-  for (i in 1:200) { later::run_now(0.01); if (done) break }
+  wait_until(function() done, timeout = 2, step = 0.01)
 
   expect_true(done)
   # Denied: the inner tool must NOT have run, so the file is not created.
@@ -76,7 +76,7 @@ test_that(".asyncify_gated_tool denies immediately in plan mode without asking",
   done <- FALSE
   promises::then(promises::as.promise(pr),
                  function(v) done <<- TRUE, function(e) done <<- TRUE)
-  for (i in 1:200) { later::run_now(0.01); if (done) break }
+  wait_until(function() done, timeout = 2, step = 0.01)
 
   expect_false(asked)              # plan mode -> deny, ask_fn never consulted
   expect_false(file.exists(tmp))

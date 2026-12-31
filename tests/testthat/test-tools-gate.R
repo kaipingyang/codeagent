@@ -440,6 +440,6 @@ test_that("central gate awaits promise-valued Data Shield reviewer decision", {
   done <- FALSE; promises::then(result,function(x)done<<-TRUE)
   # run_now pumps the shared global later loop; tolerate stray bad callbacks
   # left enqueued by earlier async tests so this poll only drives our promise.
-  for(i in 1:100){tryCatch(later::run_now(.01),error=function(e)NULL);if(done)break}
+  wait_until(function() done, timeout = 2, tolerate_errors = TRUE)
   expect_true(done); expect_true(asked)
 })

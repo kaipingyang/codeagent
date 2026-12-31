@@ -228,7 +228,7 @@ test_that("the input gate scans the user's words, not the injected context", {
                               cwd = tempdir())
   done <- FALSE
   promises::then(p, function(r) done <<- TRUE)
-  for (i in 1:50) { later::run_now(0.05); if (done) break }
+  wait_until(function() done, timeout = 2.5, step = 0.05)
   expect_true(done)
   expect_false(grepl("SUBJECT001", sent[[1]], fixed = TRUE))   # user's words redacted
   expect_match(sent[[1]], "^about .* please$")
@@ -305,12 +305,10 @@ for (first in c(FALSE, TRUE)) local({
                        on_user_prompt = function(text) list(action = "add_context",
                                                             additional_context = "CTX"))
     }, {
-      for (i in 1:20) { later::run_now(0.02); session$flushReact() }
+      wait_until(flush = session$flushReact, timeout = 2, step = 0.02)
       session$setInputs(chat_user_input = list("/rbskill do it", img))
-      for (i in 1:200) {
-        later::run_now(0.02); session$flushReact()
-        if (file.exists(log) && file.size(log) > 0) break
-      }
+      wait_until(function() file.exists(log) && file.size(log) > 0,
+                 flush = session$flushReact, timeout = 4, step = 0.02)
     })
     body <- jsonlite::fromJSON(paste(readLines(log, warn = FALSE), collapse = "\n"),
                                simplifyVector = FALSE)

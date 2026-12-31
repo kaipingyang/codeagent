@@ -21,7 +21,7 @@ test_that(".settle_as() resolves either way", {
   got <- NULL
   promises::then(.settle_as(promises::promise_reject(simpleError("x")), "blocked"),
                  function(v) got <<- v)
-  for (i in 1:10) later::run_now(0.01)
+  wait_until(timeout = 2, step = 0.01)
   expect_identical(got, "blocked")
 })
 

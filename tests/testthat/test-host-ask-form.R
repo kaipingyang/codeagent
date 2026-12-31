@@ -11,7 +11,7 @@ test_that("codeagent_ask_form asks through the session's form card and returns i
   expect_s3_class(p, "promise")
   out <- NULL
   promises::then(p, function(v) out <<- v)
-  for (i in 1:10) later::run_now(0.01)
+  wait_until(timeout = 2, step = 0.01)
   expect_true(out$submitted)
   expect_identical(out$values$arms$Mono, c("a", "b"))
   expect_identical(asked$fields[[1]]$type, "grouping")          # validated spec, choices kept
@@ -25,7 +25,7 @@ test_that("a cancelled host form has no values; a bad spec is an error", {
   out <- NULL
   promises::then(codeagent_ask_form("t", list(list(name = "x", type = "text")), session = session),
                  function(v) out <<- v)
-  for (i in 1:10) later::run_now(0.01)
+  wait_until(timeout = 2, step = 0.01)
   expect_false(out$submitted)
   expect_length(out$values, 0L)
   expect_error(codeagent_ask_form("t", list(list(name = "g", type = "grouping")), session = session), "needs `choices`")

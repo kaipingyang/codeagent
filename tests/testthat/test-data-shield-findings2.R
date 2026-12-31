@@ -368,7 +368,7 @@ test_that("AskUserForm opens its form when the Data Shield is on (array-of-objec
     req@tool <- client$chat$get_tools()$AskUserForm
     out <- NULL
     promises::then(ellmer:::invoke_tool_async(req), function(v) out <<- v)
-    for (i in 1:20) { later::run_now(0.02); session$flushReact() }
+    wait_until(flush = session$flushReact, timeout = 2, step = 0.02)
     # the form is waiting for the user -- not rejected as invalid
     expect_null(out)
     expect_match(paste(output$ca_interaction_ui$html, collapse = ""), "Confirm the ADCM block", fixed = TRUE)

@@ -334,7 +334,7 @@ test_that("REPL stream path hands codeagent_stream() the typed text; it adds one
       done <- FALSE; res <- NULL
       promises::then(real_stream_async(fake, input, iteration = 2L, cwd = tempdir()),
                      function(r) { res <<- r; done <<- TRUE })
-      for (i in 1:100) { later::run_now(0.02); if (done) break }
+      wait_until(function() done, timeout = 2, step = 0.02)
       res
     })
   con <- textConnection(c("hello there", "/exit"))

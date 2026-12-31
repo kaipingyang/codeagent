@@ -224,6 +224,6 @@ test_that("board_watch fires the callback on a board change (or degrades to NULL
 
   board_add_task(db, "trigger a write")   # writes the sqlite file
   # Pump the event loop a few times to let the debounced callback fire.
-  for (i in 1:40) { later::run_now(0.1); if (hits$n > 0L) break }
+  wait_until(function() hits$n > 0L, timeout = 4, step = 0.1)
   expect_gt(hits$n, 0L)
 })

@@ -342,7 +342,7 @@ test_that("a host title function is called as title_fn(recorded_turns)", {
   p <- sc("generate_title")(function(turns) { seen <<- turns; "T" }, NULL, rec)
   out <- NULL
   promises::then(p, function(x) out <<- x)
-  for (i in 1:20) { later::run_now(0.01); if (!is.null(out)) break }
+  wait_until(function() !is.null(out), timeout = 2, step = 0.01)
   expect_identical(seen, rec)
   expect_identical(out, "T")
 })

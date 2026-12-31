@@ -47,7 +47,7 @@ test_that("promise tool results normalize after fulfillment", {
   expect_true(promises::is.promise(normalized))
   value <- NULL
   promises::then(normalized, function(x) value <<- x)
-  for (i in 1:20) { later::run_now(0.01); if (!is.null(value)) break }
+  wait_until(function() !is.null(value), timeout = 2, step = 0.01)
   expect_true(S7::S7_inherits(value, ellmer::ContentToolResult))
 })
 

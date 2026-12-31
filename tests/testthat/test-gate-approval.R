@@ -21,14 +21,14 @@ test_that("async gate maps ask_fn resolve -> allow / reject", {
   m <- make_gate(); res <- m$gate(req); out <- new.env(); out$v <- "pending"
   promises::then(res, function(v) out$v <- "ALLOW",
     function(e) out$v <- if (inherits(e, "ellmer_tool_reject")) "REJECT" else "ERR")
-  m$resolver()(TRUE); for (i in 1:50) later::run_now(0.02)
+  m$resolver()(TRUE); wait_until(timeout = 2, step = 0.02)
   expect_identical(out$v, "ALLOW")
 
   # Deny
   m2 <- make_gate(); res2 <- m2$gate(req); o2 <- new.env(); o2$v <- "pending"
   promises::then(res2, function(v) o2$v <- "ALLOW",
     function(e) o2$v <- if (inherits(e, "ellmer_tool_reject")) "REJECT" else "ERR")
-  m2$resolver()(FALSE); for (i in 1:50) later::run_now(0.02)
+  m2$resolver()(FALSE); wait_until(timeout = 2, step = 0.02)
   expect_identical(o2$v, "REJECT")
 })
 
@@ -114,7 +114,7 @@ test_that("Shiny egress ask promise resolves choice and timeout safely", {
       promises::then(p,function(x){value <<- x;done <<- TRUE})
       session$flushReact()
       if (!is.null(click)) do.call(session$setInputs,stats::setNames(list(1),click))
-      for(i in 1:200){later::run_now(0.01);if(done)break}
+      wait_until(function() done, timeout = 2, step = 0.01)
       expect_true(done)
       expect_null(shiny::isolate(session$userData$state$pending_interaction))
     })

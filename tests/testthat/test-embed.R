@@ -236,7 +236,7 @@ test_that("a host tool's own card survives save and restore (replay keeps extra$
   invisible(val)
 }
 .hist_pump <- function(session, n = 80) {
-  for (i in seq_len(n)) { later::run_now(0.02); session$flushReact() }
+  wait_until(flush = session$flushReact, timeout = max(2, n * 0.02), step = 0.02)
 }
 .hist_leaf <- function(owner) owner$record@nodes[[owner$record@active_leaf]]
 
@@ -292,8 +292,9 @@ test_that("shinychat history: a failed request is recorded as failed (Retry offe
     session$flushReact()
     owner <- .sc_owner(session)
     suppressWarnings(.hist_send(session, owner, "hello"))
-    for (i in 1:100) { later::run_now(0.05); session$flushReact()
-      if (!identical(.hist_leaf(owner)@status, "pending")) break }
+    wait_until(function() !identical(.hist_leaf(owner)@status, "pending") &&
+                 !.stream_is_running(session$userData$srv$stream_task),
+               flush = session$flushReact, timeout = 15, step = 0.05)
     expect_identical(.hist_leaf(owner)@status, "error")   # Retry is offered
     expect_false(.stream_is_running(session$userData$srv$stream_task))
   })
@@ -375,12 +376,12 @@ test_that("'Always allow this tool' approves now, the queued same-tool requests,
     session$flushReact()
     expect_match(paste(output$ca_interaction_ui$html, collapse = ""), "ca_tool_allow_always")
     session$setInputs(ca_tool_allow_always = 1)
-    for (i in 1:10) later::run_now(0.01)
+    wait_until(timeout = 2, step = 0.01)
     expect_true(isTRUE(got$first)); expect_true(isTRUE(got$queued))
     expect_null(got$other)                                   # another tool still asks
     expect_identical(shiny::isolate(srv$state$pending_interaction$payload$tool_name), "OtherTool")
     promises::then(ask("HostWrite", list(a = 3)), keep("later"))
-    for (i in 1:10) later::run_now(0.01)
+    wait_until(timeout = 2, step = 0.01)
     expect_true(isTRUE(got$later))                           # no bar for it any more
   })
 })

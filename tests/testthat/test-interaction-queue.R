@@ -9,19 +9,19 @@ test_that("a second request waits behind the shown one and every promise resolve
   got <- new.env()
   promises::then(ask("Write", list(file_path = "a")), function(v) got$approval <- v)
   promises::then(form("Confirm", list(list(name = "x"))), function(v) got$form <- v)
-  for (i in 1:5) later::run_now(0.01)
+  wait_until(timeout = 2, step = 0.01)
 
   expect_identical(shiny::isolate(state$pending_interaction$type), "approval")
   expect_length(shiny::isolate(state$interaction_queue), 1L)
 
   expect_true(.resolve_pending(state, TRUE))
-  for (i in 1:5) later::run_now(0.01)
+  wait_until(timeout = 2, step = 0.01)
   expect_identical(got$approval, TRUE)
   expect_identical(shiny::isolate(state$pending_interaction$type), "form")   # next one shown
   expect_null(shiny::isolate(state$interaction_queue))
 
   .resolve_pending(state, list(submitted = TRUE, values = list(x = "1")))
-  for (i in 1:5) later::run_now(0.01)
+  wait_until(timeout = 2, step = 0.01)
   expect_true(got$form$submitted)
   expect_null(shiny::isolate(state$pending_interaction))
 })
