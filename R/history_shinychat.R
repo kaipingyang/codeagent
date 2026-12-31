@@ -522,9 +522,19 @@ NULL
 # user confirms sending it (.history_mark_sent()), so a table the user chose
 # not to send is never stored; other protected values -> the redacted text the
 # model got. A scan error stores the placeholder (fail closed). The scan is
-# cached per text; the confirmation is looked up on every write.
+# cached per text (so is whether it holds a table); the confirmation is
+# looked up on every write.
 .history_scrubber <- function(settings, chat) {
   cache <- new.env(parent = emptyenv())
+  held_table <- function(key, text) {
+    tk <- paste0(key, ":table")
+    hit <- cache[[tk]]
+    if (is.null(hit)) {
+      hit <- !is.null(tryCatch(.input_gate_table(text), error = function(e) "?"))
+      assign(tk, hit, envir = cache)
+    }
+    hit
+  }
   function(text) {
     shield <- .input_gate_shield(settings, chat)
     if (is.null(shield) || !is.character(text) || length(text) != 1L || !nzchar(text))
@@ -552,7 +562,7 @@ NULL
     # gate sends it on.
     if (!identical(out, .HISTORY_BLOCKED_TEXT) && identical(policy, "ask") &&
         is.function(settings$shiny_ask_question_fn) &&
-        (held_ctx || !is.null(tryCatch(.input_gate_table(text), error = function(e) "?")))) {
+        (held_ctx || held_table(key, text))) {
       reg <- .history_sent_registry(chat)
       if (is.null(reg) || is.null(reg[[key]]))
         return(if (held_ctx) .HISTORY_HELD_CONTEXT_TEXT else .HISTORY_HELD_TEXT)
@@ -596,7 +606,29 @@ NULL
   isTRUE(tryCatch({ parse(text = code, keep.source = FALSE); TRUE }, error = function(e) FALSE))
 }
 
+# Types serializeJSON() writes and unserializeJSON() always reads back. A
+# value made only of these (attributes included) round-trips, so it needs no
+# serialize/unserialize check; anything else (a call, a symbol, a closure, an
+# environment, a weak reference, an external pointer, S4, ...) takes the full
+# check, so the result is the same either way.
+.HISTORY_PLAIN_TYPES <- c("NULL", "list", "logical", "integer", "double", "character",
+                          "complex")
+
+.history_plain <- function(x, depth = 0L) {
+  if (depth > 200L || !(typeof(x) %in% .HISTORY_PLAIN_TYPES)) return(FALSE)
+  at <- attributes(x)
+  for (a in at) if (!.history_plain(a, depth + 1L)) return(FALSE)
+  if (is.list(x)) for (el in x) if (!.history_plain(el, depth + 1L)) return(FALSE)
+  TRUE
+}
+
+.history_json_plain <- function(json) {
+  types <- regmatches(json, gregexpr('"type":"[A-Za-z0-9_]+"', json, perl = TRUE))[[1L]]
+  all(substr(types, 9L, nchar(types) - 1L) %in% .HISTORY_PLAIN_TYPES)
+}
+
 .history_roundtrips <- function(x) {
+  if (.history_plain(x)) return(TRUE)
   isTRUE(tryCatch({
     j <- suppressWarnings(jsonlite::serializeJSON(x, digits = 17))
     jsonlite::unserializeJSON(j)
@@ -612,7 +644,8 @@ NULL
   key <- rlang::hash(json)
   hit <- .history_json_ok[[key]]
   if (!is.null(hit)) return(hit)
-  ok <- isTRUE(tryCatch({ jsonlite::unserializeJSON(json); TRUE }, error = function(e) FALSE))
+  ok <- .history_json_plain(json) ||
+    isTRUE(tryCatch({ jsonlite::unserializeJSON(json); TRUE }, error = function(e) FALSE))
   if (length(ls(.history_json_ok, all.names = TRUE)) > 5000L)
     rm(list = ls(.history_json_ok, all.names = TRUE), envir = .history_json_ok)
   assign(key, ok, envir = .history_json_ok)
@@ -729,14 +762,42 @@ NULL
 # once. Copied into a temporary directory first and renamed, so a backup is
 # whole or absent; a failed backup stops the write and the conversation stays
 # schema 1.
+#
+# A directory whose record.json was read as schema 2 is remembered for the
+# process (`.history_schema2_dirs`), so later writes do not read the whole
+# record again. The memory holds only while the directory has no turns.jsonl
+# / ui.jsonl (a schema-1 conversation's files, which the schema-2 rewrite
+# deletes and codeagent_history_restore_v1() puts back; it also forgets the
+# directory).
+.history_schema2_dirs <- new.env(parent = emptyenv())
+
+.history_schema2_key <- function(cdir) normalizePath(cdir, winslash = "/", mustWork = FALSE)
+
+.history_schema2_forget <- function(cdir) {
+  key <- .history_schema2_key(cdir)
+  if (exists(key, envir = .history_schema2_dirs, inherits = FALSE))
+    rm(list = key, envir = .history_schema2_dirs)
+  invisible(NULL)
+}
+
 .history_backup_v1 <- function(store, partition, record) {
   if (!identical(suppressWarnings(as.integer(record$schema_version)), 2L)) return(invisible(FALSE))
   cdir <- .history_conversation_dir(store, partition, record$id)
   if (is.null(cdir)) return(invisible(FALSE))
+  key <- .history_schema2_key(cdir)
+  if (isTRUE(.history_schema2_dirs[[key]]) &&
+      !any(file.exists(file.path(cdir, setdiff(.HISTORY_V1_FILES, "record.json")))))
+    return(invisible(FALSE))
   rec <- file.path(cdir, "record.json")
   bak <- file.path(cdir, .HISTORY_V1_BACKUP)
-  if (!file.exists(rec) || dir.exists(bak) || !identical(.history_file_schema(rec), 1L))
-    return(invisible(FALSE))
+  if (!file.exists(rec) || dir.exists(bak)) return(invisible(FALSE))
+  schema <- .history_file_schema(rec)
+  if (identical(schema, 2L)) {
+    if (length(ls(.history_schema2_dirs, all.names = TRUE)) > 5000L)
+      rm(list = ls(.history_schema2_dirs, all.names = TRUE), envir = .history_schema2_dirs)
+    assign(key, TRUE, envir = .history_schema2_dirs)
+  }
+  if (!identical(schema, 1L)) return(invisible(FALSE))
   tmp <- file.path(cdir, paste0(".", .HISTORY_V1_BACKUP, ".tmp"))
   unlink(tmp, recursive = TRUE)
   files <- file.path(cdir, .HISTORY_V1_FILES)

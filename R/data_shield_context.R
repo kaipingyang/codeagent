@@ -83,8 +83,24 @@ shield_context <- function(columns = .DATA_SHIELD_CONTEXT_COLUMNS, window = 200L
               prompt_rules = prompt_rules, output_rules = output_rules,
               on_prompt = match.arg(on_prompt), on_output = match.arg(on_output),
               replacement = replacement)
+  cfg$column_regex <- .data_shield_context_column_regex(columns)
   fn <- .data_shield_context_scanner(cfg)
   .new_shield_strategy("scanner", name = "context", fn = fn, context_rule = cfg)
+}
+
+# One pattern for every subject column name (built once per shield_context()).
+.data_shield_context_column_regex <- function(columns) {
+  alt <- paste(gsub(" ", "[ _]?", columns, fixed = TRUE), collapse = "|")
+  paste0("(?<![A-Za-z0-9])(?:", alt, ")(?![A-Za-z0-9])")
+}
+
+# For each `x`, whether some value of `v` lies within `window` of it.
+.data_shield_context_within <- function(x, v, window) {
+  v <- sort(v)
+  k <- findInterval(x, v)
+  below <- ifelse(k >= 1L, x - v[pmax(k, 1L)], Inf)
+  above <- ifelse(k < length(v), v[pmin(k + 1L, length(v))] - x, Inf)
+  pmin(below, above) <= window
 }
 
 # Candidates in `text`: data.frame(start, end, value, shape).
@@ -119,14 +135,12 @@ shield_context <- function(columns = .DATA_SHIELD_CONTEXT_COLUMNS, window = 200L
   if (!nrow(cand)) return(none)
   flag <- rep(FALSE, nrow(cand)); reasons <- character()
   if ("columns" %in% rules) {
-    alt <- paste(gsub(" ", "[ _]?", cfg$columns, fixed = TRUE), collapse = "|")
-    cm <- gregexpr(paste0("(?<![A-Za-z0-9])(?:", alt, ")(?![A-Za-z0-9])"), text,
-                   perl = TRUE, ignore.case = TRUE)[[1L]]
+    rx <- cfg$column_regex %||% .data_shield_context_column_regex(cfg$columns)
+    cm <- gregexpr(rx, text, perl = TRUE, ignore.case = TRUE)[[1L]]
     if (cm[1L] > 0L) {
       cend <- cm + attr(cm, "match.length") - 1L
-      near <- vapply(seq_len(nrow(cand)), function(i)
-        any(abs(cand$start[i] - cend) <= window | abs(cm - cand$end[i]) <= window),
-        logical(1))
+      near <- .data_shield_context_within(cand$start, cend, window) |
+        .data_shield_context_within(cand$end, cm, window)
       if (any(near)) {
         names_seen <- unique(toupper(regmatches(text, list(cm))[[1L]]))
         reasons <- c(reasons, sprintf("%d identifier-shaped value(s) next to %s",

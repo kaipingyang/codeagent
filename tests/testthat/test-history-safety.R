@@ -284,3 +284,18 @@ test_that("a schema-1 conversation with an unreadable turn line is read from a r
   expect_length(got$nodes$n_0001$turns, 1L)
   expect_identical(tools::md5sum(list.files(cdir, full.names = TRUE)), before)   # files unchanged
 })
+
+test_that("a plain turn skips the round trip; anything else takes it", {
+  expect_true(.history_plain(list(a = 1, b = list("x", NULL, c(TRUE, NA)), structure(1:3, foo = "y"))))
+  expect_false(.history_plain(list(quote(f(x)))))
+  expect_false(.history_plain(list(new.env())))
+  expect_false(.history_plain(list(as.name("a"))))
+  expect_false(.history_plain(structure(list(), cls = function(x) x)))
+  plain <- as.character(jsonlite::serializeJSON(list(a = 1, b = "x"), digits = 17))
+  call <- as.character(jsonlite::serializeJSON(list(a = quote(f(x))), digits = 17))
+  expect_true(.history_json_plain(plain))
+  expect_false(.history_json_plain(call))
+  # a string that only looks like a type is escaped in the JSON
+  tricky <- as.character(jsonlite::serializeJSON(list('"type":"language"'), digits = 17))
+  expect_true(.history_json_plain(tricky))
+})

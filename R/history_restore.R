@@ -60,6 +60,7 @@ codeagent_history_restore_v1 <- function(dir, dry_run = FALSE) {
     }
     # a later upgrade backs up this state again
     unlink(bak, recursive = TRUE)
+    .history_schema2_forget(cdir)
     out$restored <- c(out$restored, cdir)
   }
   message(sprintf("%s %d conversation(s); %d schema-2 without a backup; %d already schema 1.",

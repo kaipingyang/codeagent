@@ -113,3 +113,14 @@ test_that("shield_context() validates its arguments", {
   expect_error(shield_context(min_repeats = 1))
   expect_error(shield_context(known_ids = 1))
 })
+
+test_that("the nearest-column check matches a pairwise comparison", {
+  set.seed(42)
+  for (i in 1:50) {
+    x <- sample.int(5000L, sample.int(40L, 1L)); v <- sample.int(5000L, sample.int(40L, 1L))
+    w <- sample(c(0L, 5L, 30L, 200L), 1L)
+    brute <- vapply(x, function(p) any(abs(p - v) <= w), logical(1))
+    expect_identical(.data_shield_context_within(x, v, w), brute)
+  }
+  expect_true(is.character(shield_context()$config$context_rule$column_regex))
+})

@@ -58,6 +58,28 @@ test_that("a host store backs up a schema-1 conversation before the rewrite; res
   expect_identical(unname(tools::md5sum(file.path(cdir, .HISTORY_V1_FILES))), unname(before))
 })
 
+test_that("a schema-2 conversation is remembered; one rewritten as schema 1 is backed up", {
+  dir <- withr::local_tempdir()
+  inner <- shinychat::FileConversationStore$new(dir = dir)
+  part <- sc("conversation_partition")("chat", "u1")
+  st <- codeagent_history_store(inner)
+  st$put(part, v2_rec("c_h2"))                    # schema 2 from the start
+  cdir <- .history_conversation_dir(inner, part, "c_h2")
+  st$put(part, v2_rec("c_h2"))                    # read once: schema 2
+  expect_true(isTRUE(.history_schema2_dirs[[.history_schema2_key(cdir)]]))
+  # an older shinychat (another process) writes it as schema 1 again
+  unlink(cdir, recursive = TRUE)
+  suppressWarnings(inner$put(part, v1_rec("c_h2")))
+  before <- tools::md5sum(file.path(cdir, .HISTORY_V1_FILES))
+  st$put(part, v2_rec("c_h2"))
+  expect_identical(unname(tools::md5sum(file.path(cdir, .HISTORY_V1_BACKUP, .HISTORY_V1_FILES))),
+                   unname(before))
+  # codeagent_history_restore_v1() forgets the directory
+  st$put(part, v2_rec("c_h2"))
+  suppressMessages(codeagent_history_restore_v1(dir))
+  expect_null(.history_schema2_dirs[[.history_schema2_key(cdir)]])
+})
+
 test_that("a host store with a Data Shield stores a blocked message as a placeholder; without one, as typed", {
   sh <- DataShield$new(strategies = list(shield_egress(max_rows = 0L), shield_regex()))
   sh$register_data(data.frame(USUBJID = sprintf("BGB-001-%04d", 1:50),
