@@ -231,8 +231,16 @@ library。
 
 - `ellmer` 0.5.2.9000 @ `62038a38bd0bc832af792e36902dcb5fb37046ae`
 - `btw` 1.5.1.9000 @ `e7afd8cf36ab7241875b7c81378dbbfb8d47a26b`
-- `shinychat` 0.5.0.9000 @
-  `2a1d456cb640692d58a51c8f58d87df8aa043d39`（monorepo：`posit-dev/shinychat/pkg-r`）
+- `shinychat` 0.5.1.9000 @
+  `df5f782d42db6500f01e0884a470b87fe5937671`（monorepo：`posit-dev/shinychat/pkg-r`）
+  - 这是 PR posit-dev/shinychat#503（修 \#496：history 规范化比较 turn
+    改用 `serializeJSON()`，抛错的工具调用存成消息）**合并后**的
+    shinychat main commit（2026-12-17 合并；含 \#500 公开
+    `chat$history$on_ready()`）。
+  - 部署到 Posit Connect 的应用从镜像仓库
+    `kaipingyang/shinychat-pkg-r-mirror` 安装 shinychat（Connect 的
+    packrat 装不了 monorepo
+    子目录）；镜像仓库不在本仓库维护范围，不要改它。
 - `shiny` 1.16.0.9000 @ `44441410d0ba7898a7131e5b5d381773a53e09e6`
 - `bslib` 0.12.0.9000 @ `20b165f78ca479ffdcf5314a959dcf6f5e64ab10`
 - `mcptools` 1.0.3.9000 @ `7166d06c94914a2ff3a66ae26cfec6fce9cae7f5`
@@ -904,9 +912,65 @@ show and the toolbar calls toggle. Files may stage the current file with
 `chat_attachment()` + `update_chat_user_input()`. Skill prompts are
 wrapped as `ContentSlashCommand` only after Data Shield and reminder
 injection, preserving provider text and `/skill args` replay.
-`chat_server()`/`chat_enable_history()` remain intentionally
-unregistered because codeagent owns streaming, permissions, hooks,
-sessions, and Data Shield. The greeting uses
+`chat_server()` remains unregistered because codeagent owns streaming,
+permissions, hooks, sessions, and Data Shield; `chat_enable_history()`
+is defunct in shinychat 0.5.1.9000, whose `chat_ui()`/`page_chat()`
+default to `history = TRUE` (send box locked until a history owner
+announces itself). So every chat UI passes `history =` explicitly:
+classic/page_chat and
+[`codeagent_chat_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_chat_ui.md)
+without history use `FALSE`; `ui_layout="dsh"` and
+`codeagent_server(history = shinychat::history_options())` use `TRUE`
+and attach shinychat’s exchange-tree owner the way `chat_server()` does
+(`R/history_shinychat.R`, through `enable_history()` /
+`resolve_history_owner()` / `bind_stream()` /
+`chat_append_stream(ownership=)` internals pinned by
+`tests/testthat/test-shinychat-contract.R` – run it first when bumping
+the shinychat SHA; it fails unless the installed shinychat’s `RemoteSha`
+is the SHA pinned in `DESCRIPTION`). Every shinychat internal is reached
+only through the adapter `R/shinychat_adapter.R` (`.sc_*()`: attach,
+store, owner state/callbacks, bind/stream/cancel/admit/fail,
+settle/conclude); no other file names an internal or calls an owner’s or
+a receipt’s methods (a source scan in the contract test enforces it).
+The owner gets the real Chat (no presentation clone). `start_turn()` in
+[`server_chat()`](https://kaipingyang.github.io/codeagent/reference/server_chat.md)
+binds the admitted exchange first and everything the turn shows (tool
+cards, gated text, finish note, notes, block / request-failed / Not-sent
+messages, host suggestions) goes through that one bound stream, so every
+exchange concludes; Edit/Retry enter through `response_hooks$start`,
+Stop calls `.sc_cancel()` (the owner’s `cancel_stream()`) then the
+stream controller. History node values carry `codeagent_history = 2`,
+`codeagent_session_id` (one append-only session log per conversation; a
+branch switch is logged as a rewind) and the canvas snapshot
+`codeagent_genui`; records without the version (earlier
+presentation-copy history) continue the model from the session log on
+open only (on Edit/Retry/branch switch the owner’s parent context is
+kept). The restore callback learns the operation from the owner’s phase
+(`.history_operation()`: staging / replaying / restoring_values), puts
+codeagent’s current system prompt back (shinychat writes the recorded
+one), and resets per-conversation state only when another conversation
+opens. The history store holds the model’s context (raw replies,
+thinking, reminders, system prompt), like the session log; typed
+messages and the title are stored as the Data Shield input gate let them
+through (`.history_scrubber()`: placeholder for identifiers / blocked /
+unconfirmed pasted tables, redacted text otherwise; as typed without a
+shield); only the browser gets the gated display. Every exchange is
+concluded (`.history_conclude_closed()`, page already closed) and
+settled (`.history_settle_now()`) as its stream drains, so a page closed
+right after a reply never leaves a `candidate`/`pending` last exchange.
+Records are read through `.HistoryRepairStore`, which repairs a stale
+tail left by a dead process (`ok`+candidate -\> valid; pending older
+than `stale_after`, default 600 s, -\> failed with Retry) unless this
+process is answering it (`.history_live`). Every shinychat internal
+codeagent uses is listed in `references/shinychat-internals.md` (grouped
+by adapter function) and pinned in the contract test; keep the adapter,
+that list and the test in sync. Typeahead local commands are echoed
+under history (`.slash_command_defs(local_echo = TRUE)`) and admitted
+like typed input. With a Data Shield, `title = "auto"` becomes `NULL`.
+[`codeagent_history_options()`](https://kaipingyang.github.io/codeagent/reference/codeagent_history_options.md)
+uses
+[`shinychat::FileConversationStore`](https://posit-dev.github.io/shinychat/r/reference/FileConversationStore.html)
+under `<project dir>/history/`. The greeting uses
 `chat_greeting(..., persistent=TRUE)` and resets via
 `chat_clear(greeting=TRUE)` before New/Delete/session restore. The three
 static workspace tabs remain unchanged; do not reintroduce per-file

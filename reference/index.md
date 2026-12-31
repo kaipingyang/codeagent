@@ -53,7 +53,11 @@ Interactive chat interface.
 - [`codeagent_theme_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_theme_ui.md)
   : Skin switch for a host app
 - [`codeagent_history_options()`](https://kaipingyang.github.io/codeagent/reference/codeagent_history_options.md)
-  : shinychat history over codeagent's session log
+  : shinychat history stored with codeagent's project data
+- [`codeagent_history_restore_v1()`](https://kaipingyang.github.io/codeagent/reference/codeagent_history_restore_v1.md)
+  : Put upgraded history conversations back as schema 1
+- [`codeagent_history_store()`](https://kaipingyang.github.io/codeagent/reference/codeagent_history_store.md)
+  : Protect a host's own shinychat conversation store
 - [`codeagent_chat_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_chat_ui.md)
   : Chat UI for a host app that embeds codeagent
 - [`codeagent_canvas_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_canvas_ui.md)
@@ -64,6 +68,8 @@ Interactive chat interface.
   : Workspace options for a codeagent server
 - [`codeagent_workspace_kind()`](https://kaipingyang.github.io/codeagent/reference/codeagent_workspace_kind.md)
   : Declare a kind of workspace tab
+- [`codeagent_workspace_toggle_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_workspace_toggle_ui.md)
+  : Show or hide the workspace beside the chat
 - [`codeagent_sessions_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_sessions_ui.md)
   : Saved conversations for a host app that embeds codeagent
 - [`codeagent_mode_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_mode_ui.md)
@@ -364,6 +370,8 @@ Tool factories and registration.
   : Data Shield policy for what the user types
 - [`shield_regex()`](https://kaipingyang.github.io/codeagent/reference/shield_regex.md)
   : Configure regex-based egress scanning
+- [`shield_context()`](https://kaipingyang.github.io/codeagent/reference/shield_context.md)
+  : Flag identifier-shaped values by their context
 - [`shield_ingress()`](https://kaipingyang.github.io/codeagent/reference/shield_ingress.md)
   : Configure universal tool-call ingress scanning
 - [`shield_tool_policy()`](https://kaipingyang.github.io/codeagent/reference/shield_tool_policy.md)

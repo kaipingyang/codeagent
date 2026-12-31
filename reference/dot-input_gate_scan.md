@@ -13,7 +13,8 @@ attachments).
   settings = list(),
   chat = NULL,
   on_progress = NULL,
-  image_scanner = NULL
+  image_scanner = NULL,
+  can_ask = TRUE
 )
 ```
 

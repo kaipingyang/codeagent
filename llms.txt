@@ -562,6 +562,17 @@ codeagent_client(chat, system_prompt = "You are a support agent for ...")  # rep
 codeagent_client(chat, system_prompt = system_prompt_file("agent/prompt.md"))
 ```
 
+Per-turn context – date/time, working directory, memories, live canvas
+components, background-agent results and context an `on_user_prompt` /
+UserPromptSubmit hook adds – is sent in a `<system-reminder>` as its own
+text part of the user’s message (an
+[`ellmer::ContentText`](https://ellmer.tidyverse.org/reference/Content.html)
+after the user’s text; before it with `context_first = TRUE`), never
+joined to the user’s words. A turn’s user text without that context is
+what titles, the session list, replay and exports show; sessions written
+before keep the reminder joined to the text and are stripped the same
+way.
+
 ### Multi-agent teams
 
 ``` r
@@ -756,7 +767,7 @@ runs on the same session core.
 ui <- bslib::page_sidebar(
   sidebar = bslib::sidebar(width = 420, codeagent_chat_ui(greeting = "Hi! Ask me ...")),   # the chat fills the sidebar
   codeagent_canvas_ui(),                     # optional: only with `canvas =`
-  codeagent_head_assets()
+  codeagent_head_assets()                    # needs codeagent_server(): it keeps the message box locked until ready
 )
 server <- function(input, output, session) {
   client <- codeagent_client(
@@ -768,6 +779,17 @@ server <- function(input, output, session) {
                    canvas = canvas_options())
 }
 ```
+
+[`codeagent_chat_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_chat_ui.md)
+also takes `empty_layout = "center"` (while the conversation is empty,
+the greeting and the input sit together in the middle of the chat; from
+the first message on the input is at the bottom), `empty_below =` (UI
+under the input only while the conversation is empty, e.g. starter
+suggestions: elements with class `suggestion` are sent when clicked) and
+`voice = TRUE` (a microphone button that adds what the browser’s speech
+recognition hears to the input, without sending it; Chrome and Edge send
+the audio to their vendor’s recognition service, and browsers without
+speech recognition do not show the button).
 
 The chat id is fixed to `"chat"`. Build the client per Shiny session
 with `register_tools = FALSE`: tools are registered after the first
@@ -783,11 +805,41 @@ Conversation history, two ways. **shinychat’s history selector**: pass
 `history = TRUE` to
 [`codeagent_chat_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_chat_ui.md).
 Users list, open, start, rename and delete their conversations in the
-chat itself. The record holds what the user saw – the Data Shield output
-gate applied, tool cards with gated arguments, no injected
-`<system-reminder>` – and compaction never shortens it; opening a
-conversation brings the model back to its saved context (codeagent’s
-session log) and the canvas.
+chat itself, edit an earlier message or retry a failed / stopped reply
+(each makes a branch they can switch between), and a reload reopens the
+conversation. codeagent’s own turn loop drives shinychat’s history the
+way `chat_server()` does (shinychat 0.5.1.9000 or later). The browser
+only gets what the user saw – the Data Shield output gate applied, tool
+cards with gated arguments, no injected `<system-reminder>`. **The store
+holds more**, like codeagent’s own session log: the model context each
+exchange ended with (raw replies before the output gate, thinking, the
+injected reminders with working directory, memories and `on_user_prompt`
+context, tool results, the system prompt). That is what lets opening,
+editing and retrying continue from the right context; keep the store
+server-side, where the session log may live. Typed messages (and the
+title) are stored as the Data Shield input gate let them through: a
+message with subject identifiers, or one the gate blocked, as a
+placeholder; a pasted table the user has not confirmed sending as a
+placeholder; other protected values as the redacted text the model got.
+Without a shield they are stored as typed. codeagent’s session id and
+the canvas are saved with every exchange. With a Data Shield
+`title = "auto"` is turned off (a model-written title would be shown
+ungated) and the title is the first user message; a host title
+`function(recorded_turns)` is kept with or without a shield and receives
+the turns without the injected `<system-reminder>` blocks, so a title
+built from the first user message (e.g. `"<study> | <first message>"`)
+is the user’s words. Under a shield the title it returns passes the
+output gate; if the gate would change it, the title is the first user
+message. Without a shield, an `"auto"` title is written by the model
+from the first exchange as recorded. When the last reply did not finish
+(the R process died mid-reply), shinychat refuses a typed message there;
+codeagent shows “The last reply did not finish. Retry or edit your last
+message to continue.” above the composer until Retry, Edit or New chat.
+`codeagent_chat_ui(history = FALSE)` (the default) never waits for a
+history owner;
+[`codeagent_server()`](https://kaipingyang.github.io/codeagent/reference/codeagent_server.md)
+without a shinychat history also releases a UI built with
+`history = TRUE`.
 
 ``` r
 
@@ -799,17 +851,31 @@ codeagent_server(input, output, session, client,
   greeting = "Hi!")
 ```
 
-That is the setup for a **deployed app**: shinychat keeps its own
-records in the store you choose. For **personal use** – one person (or a
-few accounts on one server) working in a project –
-`codeagent_history_options(cwd)` gives the same history selector over
-codeagent’s session log instead: every earlier session of the project is
-listed, no second copy of any conversation is written, renames and
-titles are kept in the log, and conversations are partitioned by user.
-`codeagent_app(ui_layout = "dsh")` uses it. Its `max_store_mb` defaults
-to `NULL`: shinychat deletes the oldest conversations above a size
-limit, which here would delete session logs, so a limit is only set when
-you pass one.
+That is the setup for a **deployed app**: shinychat keeps its records in
+the store you choose. A host that calls
+[`shinychat::chat_server()`](https://posit-dev.github.io/shinychat/r/reference/chat_app.html)
+itself can give its store the same protections with
+`codeagent_history_store(store, data_shield =)`: stored user messages
+filtered by the Data Shield as above, values that cannot be read back
+taken out of recorded turns, and a schema-1 conversation backed up to
+`v1_backup/` before shinychat rewrites it as schema 2.
+`codeagent_history_restore_v1(dir)` puts those backups back (stop the
+app first; `dry_run = TRUE` only reports) for a rollback to an older
+shinychat. For **personal use**, `codeagent_history_options(cwd)` gives
+the same history selector with a `FileConversationStore` under
+codeagent’s project directory
+(`<CODEAGENT_HOME>/projects/<project>/history/`), conversations
+partitioned by user and titled by their first message (no extra model
+call). `codeagent_app(ui_layout = "dsh")` uses it. Its `max_store_mb`
+defaults to `NULL` (no limit). Conversations saved by earlier codeagent
+versions through the session-log store are not listed there; they remain
+in the session log
+([`list_sessions()`](https://kaipingyang.github.io/codeagent/reference/list_sessions.md),
+`codeagent run --resume`). If the R process dies mid-turn, the
+conversation reopens usable: a finished but unsettled reply normally, an
+interrupted one as failed with Retry once it is older than `stale_after`
+seconds (`codeagent_history_options(stale_after =)`, or
+`options(codeagent.history_stale_after =)` for any store; default 600).
 
 **codeagent’s own list**: put
 [`codeagent_sessions_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_sessions_ui.md)
@@ -860,6 +926,15 @@ srv <- codeagent_server(input, output, session, client,
   workspace = workspace_options(kinds = list(tfl), max_tabs = 12))
 srv$ws$open("tfl", "t_dm")    # from the host's own code
 ```
+
+`codeagent_workspace_toggle_ui("ca_ws")`, placed after a
+[`bslib::layout_sidebar()`](https://rstudio.github.io/bslib/reference/sidebar.html)
+with the chat in the sidebar and the workspace in the main area, shows
+or hides the workspace beside the chat (a “Hide” button at the right of
+the tab strip, this button in the chat’s corner to bring it back;
+opening a tool card brings it back on its tab). Layouts narrower than
+`narrow` px (default 840) show the chat alone and open the workspace as
+a drawer.
 
 `codeagent_app(ui_layout = "dsh")` uses the same workspace in its
 drawer.
@@ -1163,7 +1238,11 @@ Interactive chat interface.
 - [`codeagent_theme_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_theme_ui.md)
   : Skin switch for a host app
 - [`codeagent_history_options()`](https://kaipingyang.github.io/codeagent/reference/codeagent_history_options.md)
-  : shinychat history over codeagent's session log
+  : shinychat history stored with codeagent's project data
+- [`codeagent_history_restore_v1()`](https://kaipingyang.github.io/codeagent/reference/codeagent_history_restore_v1.md)
+  : Put upgraded history conversations back as schema 1
+- [`codeagent_history_store()`](https://kaipingyang.github.io/codeagent/reference/codeagent_history_store.md)
+  : Protect a host's own shinychat conversation store
 - [`codeagent_chat_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_chat_ui.md)
   : Chat UI for a host app that embeds codeagent
 - [`codeagent_canvas_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_canvas_ui.md)
@@ -1174,6 +1253,8 @@ Interactive chat interface.
   : Workspace options for a codeagent server
 - [`codeagent_workspace_kind()`](https://kaipingyang.github.io/codeagent/reference/codeagent_workspace_kind.md)
   : Declare a kind of workspace tab
+- [`codeagent_workspace_toggle_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_workspace_toggle_ui.md)
+  : Show or hide the workspace beside the chat
 - [`codeagent_sessions_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_sessions_ui.md)
   : Saved conversations for a host app that embeds codeagent
 - [`codeagent_mode_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_mode_ui.md)
@@ -1474,6 +1555,8 @@ Tool factories and registration.
   : Data Shield policy for what the user types
 - [`shield_regex()`](https://kaipingyang.github.io/codeagent/reference/shield_regex.md)
   : Configure regex-based egress scanning
+- [`shield_context()`](https://kaipingyang.github.io/codeagent/reference/shield_context.md)
+  : Flag identifier-shaped values by their context
 - [`shield_ingress()`](https://kaipingyang.github.io/codeagent/reference/shield_ingress.md)
   : Configure universal tool-call ingress scanning
 - [`shield_tool_policy()`](https://kaipingyang.github.io/codeagent/reference/shield_tool_policy.md)

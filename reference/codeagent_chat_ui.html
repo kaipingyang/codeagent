@@ -104,7 +104,8 @@ anywhere in the host page, together with <code><a href="codeagent_head_assets.ht
 <span>  footer <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  history <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  empty_layout <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"bottom"</span>, <span class="st">"center"</span><span class="op">)</span>,</span>
-<span>  empty_below <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  empty_below <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  voice <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -127,8 +128,11 @@ the defaults described above (except <code>id</code>).</p></dd>
 
 
 <dt id="arg-history">history<a class="anchor" aria-label="anchor" href="#arg-history"></a></dt>
-<dd><p>If <code>TRUE</code>, show shinychat's conversation history selector;
-pair it with <code>codeagent_server(history = shinychat::history_options(...))</code>.</p></dd>
+<dd><p>If <code>TRUE</code>, the chat is driven by shinychat's conversation
+history (history selector, Edit and Retry, restore on reload); pair it
+with <code>codeagent_server(history = shinychat::history_options(...))</code>, which
+unlocks the send box. <code>FALSE</code> (default) for no history or
+<code>history = "codeagent"</code>.</p></dd>
 
 
 <dt id="arg-empty-layout">empty_layout<a class="anchor" aria-label="anchor" href="#arg-empty-layout"></a></dt>
@@ -143,6 +147,14 @@ bottom. Needs <code><a href="codeagent_head_assets.html">codeagent_head_assets()
 <dd><p>Optional UI shown under the input only while the
 conversation is empty (e.g. starter suggestions: elements with class
 <code>suggestion</code> are sent when clicked, as in a greeting).</p></dd>
+
+
+<dt id="arg-voice">voice<a class="anchor" aria-label="anchor" href="#arg-voice"></a></dt>
+<dd><p><code>TRUE</code> adds a microphone button to the input row. It uses the
+browser's own speech recognition (Web Speech API: Chrome and Edge send
+the audio to their vendor's recognition service); the words it hears are
+added to the input, not sent. Browsers without speech recognition do not
+show the button. Pair it with <code><a href="codeagent_server.html">codeagent_server()</a></code>, which fills the input.</p></dd>
 
 </dl></div>
     <div class="section level2">

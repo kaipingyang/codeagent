@@ -112,7 +112,9 @@ rules are appended after the built-ins.</p></dd>
 
 <dt id="arg-include-defaults">include_defaults<a class="anchor" aria-label="anchor" href="#arg-include-defaults"></a></dt>
 <dd><p>Include built-in email, phone-like, common-token-prefix,
-and 18-character identity-number rules.</p></dd>
+and 18-character identity-number rules. Applies to tool results and
+replies only: what the user types (<code>scan_prompt()</code>) is always checked
+against the built-in rules as well as the custom ones.</p></dd>
 
 
 <dt id="arg-replacement">replacement<a class="anchor" aria-label="anchor" href="#arg-replacement"></a></dt>
@@ -126,7 +128,8 @@ of the tool result; <code>"block"</code> replaces the entire model-facing result
 
 
 <dt id="arg-ignore-case">ignore_case<a class="anchor" aria-label="anchor" href="#arg-ignore-case"></a></dt>
-<dd><p>Apply case-insensitive PCRE matching to all rules.</p></dd>
+<dd><p>Apply case-insensitive PCRE matching to all rules of
+this rule set, on every edge (including the prompt).</p></dd>
 
 </dl></div>
     <div class="section level2">

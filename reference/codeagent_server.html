@@ -156,12 +156,31 @@ generative UI canvas; place <code><a href="codeagent_canvas_ui.html">codeagent_c
 <dt id="arg-history">history<a class="anchor" aria-label="anchor" href="#arg-history"></a></dt>
 <dd><p>Conversation history: <code>NULL</code> (default, none);
 <code><a href="https://posit-dev.github.io/shinychat/r/reference/history_options.html" class="external-link">shinychat::history_options()</a></code> for shinychat's history (list, switch, new,
-rename, delete in the chat's history selector – set
+rename, delete, Edit and Retry branches, restore on reload – set
 <code>codeagent_chat_ui(history = TRUE)</code>); or <code>"codeagent"</code> for codeagent's own
-list (<code><a href="codeagent_sessions_ui.html">codeagent_sessions_ui()</a></code>). With shinychat's history the record
-holds what the user saw (Data Shield output gate applied, no injected
-context) and is not shortened by compaction; the model continues from
-codeagent's session log (<code><a href="save_session.html">save_session()</a></code>).</p></dd>
+list (<code><a href="codeagent_sessions_ui.html">codeagent_sessions_ui()</a></code>). With shinychat's history the browser is
+sent only what the user saw (Data Shield output gate applied, no injected
+context), but the store keeps the model's context too, as codeagent's own
+session log (<code><a href="save_session.html">save_session()</a></code>) does: the model's turns as sent and
+received (raw text before the output gate, thinking, the injected
+<code>&lt;system-reminder&gt;</code> blocks with working directory, memories and
+<code>on_user_prompt</code> context, tool results) and the system prompt, plus each
+message exactly as the user typed or attached it (also a message the
+input gate then blocked or redacted). That is what lets opening, editing
+or retrying continue from the right context. Put the store where the
+session log may live (server-side, per user). codeagent's session id and
+the canvas are saved with each exchange. With a Data Shield,
+<code>title = "auto"</code> is turned off (a model-written title is shown ungated)
+and the title is the first user message. A host title
+<code>function(recorded_turns)</code> is kept, with or without a shield; it receives
+the turns without the injected <code>&lt;system-reminder&gt;</code> blocks, so the user
+turns carry only the user's words. Under a shield the title it returns
+passes the output gate; if the gate would change it, the title is the
+first user message. Without a shield, an <code>"auto"</code> title is
+written by the model from the first exchange as recorded,
+<code>&lt;system-reminder&gt;</code> included. A chat UI
+built with <code>history = TRUE</code> is released when <code>history</code> is not a
+<code><a href="https://posit-dev.github.io/shinychat/r/reference/history_options.html" class="external-link">shinychat::history_options()</a></code>.</p></dd>
 
 
 <dt id="arg-greeting">greeting<a class="anchor" aria-label="anchor" href="#arg-greeting"></a></dt>
@@ -260,9 +279,10 @@ reply (shinychat suggestions); they are not sent to the model.</p></dd>
 
 <dt id="arg-context-first">context_first<a class="anchor" aria-label="anchor" href="#arg-context-first"></a></dt>
 <dd><p>Logical. <code>FALSE</code> (default): the model gets the user's
-text, then the per-turn system-reminder (date and time, ...), then the
-context <code>on_user_prompt</code> added. <code>TRUE</code>: the context first, then the
-reminder, then the user's text. Use it when the context is the same in
+text, then the per-turn system-reminder (date and time, ...) and the
+context <code>on_user_prompt</code> added, as a separate text part of the same user
+message. <code>TRUE</code>: that part (the context first, then the reminder) before
+the user's text. Use it when the context is the same in
 every conversation (e.g. what a project contains): it then becomes part
 of the prompt prefix the provider caches across conversations, which the
 user's words and the minute-stamped reminder in front of it prevent.

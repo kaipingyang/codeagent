@@ -101,6 +101,8 @@
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_create_skill.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_head_assets.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_history_options.html</loc></url>
+<url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_history_restore_v1.html</loc></url>
+<url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_history_store.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_init_context.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_mcp_server.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_mode_ui.html</loc></url>
@@ -114,6 +116,7 @@
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_theme.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_theme_ui.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_workspace_kind.html</loc></url>
+<url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_workspace_toggle_ui.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/codeagent_workspace_ui.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/compaction.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/constants.html</loc></url>
@@ -195,7 +198,6 @@
 <url><loc>https://kaipingyang.github.io/codeagent/reference/glob_tool.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/grep_tool.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/history_shinychat.html</loc></url>
-<url><loc>https://kaipingyang.github.io/codeagent/reference/history_store.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/hooks.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/hooks_watch.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/index.html</loc></url>
@@ -279,6 +281,7 @@
 <url><loc>https://kaipingyang.github.io/codeagent/reference/sessions.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/settings.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/setup.html</loc></url>
+<url><loc>https://kaipingyang.github.io/codeagent/reference/shield_context.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/shield_describe.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/shield_egress.html</loc></url>
 <url><loc>https://kaipingyang.github.io/codeagent/reference/shield_ingress.html</loc></url>

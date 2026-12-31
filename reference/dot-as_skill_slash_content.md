@@ -12,7 +12,8 @@ Convert a skill prompt to shinychat slash-command content
 
 - input:
 
-  Character input or a list whose first element is text.
+  Character input or a list of turn contents whose first character
+  element is the skill prompt.
 
 - parsed:
 

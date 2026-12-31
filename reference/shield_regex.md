@@ -30,7 +30,9 @@ shield_regex(
 - include_defaults:
 
   Include built-in email, phone-like, common-token-prefix, and
-  18-character identity-number rules.
+  18-character identity-number rules. Applies to tool results and
+  replies only: what the user types (`scan_prompt()`) is always checked
+  against the built-in rules as well as the custom ones.
 
 - replacement:
 
@@ -44,7 +46,8 @@ shield_regex(
 
 - ignore_case:
 
-  Apply case-insensitive PCRE matching to all rules.
+  Apply case-insensitive PCRE matching to all rules of this rule set, on
+  every edge (including the prompt).
 
 ## Value
 

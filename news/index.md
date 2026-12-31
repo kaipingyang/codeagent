@@ -2,6 +2,266 @@
 
 ## codeagent (development version)
 
+- A session log that cannot be saved or restored
+  ([`save_session()`](https://kaipingyang.github.io/codeagent/reference/save_session.md),
+  [`restore_session_into_chat()`](https://kaipingyang.github.io/codeagent/reference/restore_session_into_chat.md)
+  in the agent loop, the stream, the app, sub-agents and the REPL) is
+  now reported as a warning (`[codeagent] session: ...`) through the
+  same logger as failed history writes, instead of being ignored
+  silently. The turn still goes on.
+
+- [`shield_context()`](https://kaipingyang.github.io/codeagent/reference/shield_context.md):
+  a Data Shield strategy for identifier-shaped values the shield cannot
+  look up (for example IDs of a study that is not loaded, written like a
+  study ID). A value of letter/digit segments joined by `-` or `_` is
+  flagged when a subject column name (USUBJID, SUBJID, …) is near it or
+  the same shape repeats (`min_repeats`, as in a pasted listing). It
+  applies to every edge: the input gate’s question card asks the user
+  before sending (`on_prompt = "ask"`; a message held there is stored as
+  a placeholder until sent), and tool results and replies get the
+  flagged values replaced (`on_output`). `known_ids` are never flagged;
+  value_match still runs first, so the loaded study’s identifiers are
+  blocked as before.
+
+- [`shield_regex()`](https://kaipingyang.github.io/codeagent/reference/shield_regex.md)
+  rules now apply to what the user types (`scan_prompt()`, the chat
+  input gate) as well as to tool results: one configured rule set for
+  both edges. Before, the prompt edge always used the built-in rules
+  only, so a host’s custom patterns never reached the input box. Without
+  a
+  [`shield_regex()`](https://kaipingyang.github.io/codeagent/reference/shield_regex.md)
+  strategy the built-ins still apply to the prompt. The prompt’s regex
+  rules now run after `value_match`, so a registered identifier is still
+  found (and blocked by the input gate) when a shape rule matches it
+  too, and a regex redaction of the prompt is audited. Each rule set
+  keeps its configured `ignore_case` on the prompt (before, the prompt
+  always matched case-insensitively). The prompt always keeps the
+  built-in rules: `shield_regex(include_defaults = FALSE)` drops them
+  from tool results and replies only, so what the user types stays
+  checked for PII by default.
+
+- [`codeagent_workspace_toggle_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_workspace_toggle_ui.md):
+  “Hide” moves to the right end of the workspace tab strip with a
+  chevron pointing right (panel-right-close); the “show” button points
+  left (panel-right-open). In wide layouts showing the workspace puts it
+  straight back beside the chat (no drawer, no Dock); the drawer stays
+  for narrow layouts. “Hide” is not shown while the chat is collapsed.
+
+- Dragging the chat’s width no longer stalls over iframes (TFL
+  previews): iframes ignore the pointer while bslib’s resize is in
+  progress.
+
+- `codeagent_history_store(store, data_shield = NULL)`: for hosts that
+  call
+  [`shinychat::chat_server()`](https://posit-dev.github.io/shinychat/r/reference/chat_app.html)
+  themselves, wraps their conversation store with the protections
+  `codeagent_server(history =)` applies (v1 backup before the schema-2
+  rewrite, unreadable objects taken out before writing, repaired reads
+  of conversations with a bad line, and with a Data Shield, stored
+  messages as the input gate lets them through).
+  [`codeagent_history_options()`](https://kaipingyang.github.io/codeagent/reference/codeagent_history_options.md)
+  uses it; a store already wrapped is unwrapped once by
+  [`codeagent_server()`](https://kaipingyang.github.io/codeagent/reference/codeagent_server.md).
+
+- History under
+  [`codeagent_server()`](https://kaipingyang.github.io/codeagent/reference/codeagent_server.md)
+  (shinychat 0.5.1.9000): before shinychat rewrites a schema-1
+  conversation as schema 2 (deleting its `turns.jsonl` and `ui.jsonl`),
+  its files are copied to `<conversation>/v1_backup/` (once; a failed
+  copy stops the rewrite). New `codeagent_history_restore_v1(dir)` puts
+  them back for a rollback to shinychat 0.5.0.9000, which cannot read
+  schema 2; replies added after the upgrade are lost from the history
+  (kept in `schema2_record.json` and in the session log). Unreadable
+  `turns.jsonl` lines are reported per conversation instead of only by
+  shinychat.
+
+- The history store no longer keeps what the Data Shield input gate
+  stopped: a message with subject identifiers is stored as a
+  placeholder, other protected values as the redacted text the model got
+  (titles too). shinychat records a message when it is admitted, before
+  the gate runs, so every write passes the same scan.
+
+- A message the input gate held for confirmation (a pasted table of
+  results, `shield_prompt("ask")`) is stored as a placeholder until the
+  user chooses “Send it to the model”; one the user chose not to send is
+  never stored. Under `shield_prompt("block")` any message with a
+  protected value is stored as the placeholder.
+
+- A recorded model turn that
+  [`jsonlite::unserializeJSON()`](https://rdrr.io/pkg/jsonlite/man/serializeJSON.html)
+  could not read back (a weak reference, an external pointer, or a call
+  naming one, as in a tool error’s stack trace) is repaired before it is
+  written: stack traces and source references are dropped and those
+  values become `NULL`. Before, the turn was written as an unreadable
+  line and dropped on the next read. Turns that read back are written
+  unchanged. A schema-1 conversation that already has such a line is
+  read from a repaired temporary copy (its files are not changed), so
+  opening it, and its schema-2 rewrite, keep those turns.
+
+- The `dsh` layout no longer logs “There is no tabsetPanel … with id
+  equal to ‘main_tab’” in the browser console when the canvas is not
+  available (e.g. `tools =` without `genui`): it has no fixed tabset, so
+  the canvas kind is dropped from its workspace instead. Closing a file
+  there no longer selects the absent tab either.
+
+- The first message on a fresh page load is no longer silently stuck.
+  The composer used to become editable before codeagent’s deferred setup
+  and, with shinychat history, before the history owner’s first
+  decision; shinychat refuses a message sent then and keeps it in the
+  composer, never sending it later. The input now starts locked
+  (agent.js) and opens only when the setup is done and, with history,
+  the owner has decided.
+
+- With shinychat history, a conversation whose last reply did not finish
+  (no valid checkpoint: e.g. reopened after the R process died
+  mid-reply) shows “The last reply did not finish. Retry or edit your
+  last message to continue.” above the composer – shinychat refuses a
+  typed message there without saying why. The hint goes away on Retry,
+  Edit, New chat or once the exchange is valid again. A failed request
+  keeps a valid checkpoint and accepts typed follow-ups, so it shows no
+  hint.
+
+- After a full compaction, the user turn kept verbatim (the current
+  task) no longer carries the stale `<system-reminder>` it was sent
+  with; the summary input still includes reminders, and the next turn
+  gets a fresh one.
+
+- The per-turn `<system-reminder>` (and context a UserPromptSubmit hook
+  or `on_user_prompt` adds) is now its own
+  [`ellmer::ContentText`](https://ellmer.tidyverse.org/reference/Content.html)
+  block in the user turn, after the user’s text (before it with
+  `context_first = TRUE`), instead of being pasted onto that text. The
+  model gets the same text, as two text parts of one user message; turns
+  keep the user’s words apart, so titles, the session list, replay,
+  `/export` and stopped-turn handling read them without stripping. Skill
+  prompts become a `ContentSlashCommand` without the reminder in it.
+  Sessions and history written before keep the joined form and are still
+  stripped. The REPL’s streaming path no longer adds the reminder twice,
+  and its non-streaming path scans only the user’s text with the Data
+  Shield input gate.
+
+- The StopFailure hook’s context keeps `input` (the turn input as sent,
+  now a list with the reminder block) and adds `input_text`, the user’s
+  own text.
+
+- Under a Data Shield, the title a host history title function returns
+  passes the output gate before shinychat stores or shows it; if the
+  gate would change or withhold anything, the title is the first user
+  message.
+
+- With a Data Shield, a host history title function is kept (only
+  `title = "auto"` is turned off) and, with or without a shield,
+  receives the recorded turns without the injected reminder blocks.
+
+- shinychat is pinned to `df5f782`, the shinychat main commit that
+  merged posit-dev/shinychat#503 (fixes
+  [\#496](https://github.com/kaipingyang/codeagent/issues/496): history
+  compares turns through `serializeJSON()`, and a tool call that threw
+  is stored as messages). Deployed apps install shinychat from the
+  mirror repository kaipingyang/shinychat-pkg-r-mirror, because Posit
+  Connect’s packrat cannot install a monorepo subdirectory.
+
+- A conversation left by an R process that died mid-turn opens usable
+  instead of read-only: a reply that finished but was not settled opens
+  normally; a reply that was interrupted opens as failed with Retry once
+  its last write is older than `stale_after` seconds (default 600;
+  `codeagent_history_options(stale_after =)` or
+  `options(codeagent.history_stale_after =)`). A fresher one may still
+  be answered by another process and keeps shinychat’s read-only view.
+  The repair happens when a record is read; an exchange this process is
+  answering is never touched.
+
+- History writes codeagent makes itself (concluding a closed page’s
+  exchange, settling it, recording a failed exchange, the canvas
+  snapshot) now report a failure in the server log with its cause
+  instead of failing silently. An open page is told as shinychat tells
+  it about its own failed writes – an error notification with a fixed
+  text (“Could not save conversation”, “Could not settle conversation”,
+  or for a canvas snapshot “Could not save the canvas with the
+  conversation”), never the cause; a closed page leaves only the log
+  line. No retry. If the R process dies mid-reply, the conversation
+  opens as shinychat’s interrupted, read-only view (New chat continues);
+  checked by the e2e gate.
+
+- Under shinychat history the last exchange is saved as a valid,
+  continuable checkpoint even when the page is closed, reloaded or left
+  the moment the reply finished. Before, it stayed a `candidate`
+  (settled only on the session’s next flush, which codeagent’s turn task
+  delayed) or, when the page closed before the stream’s promise chain
+  ended, `pending`: the reopened conversation then did not restore or
+  accept a new message. codeagent now concludes and settles the exchange
+  as its stream drains, through shinychat internals listed in
+  `references/shinychat-internals.md`.
+
+- Under shinychat history a failed request (HTTP error, broken stream)
+  is shown once, as codeagent’s message (raw details withheld under a
+  Data Shield), and recorded as a failed exchange with Retry; it no
+  longer also raises shinychat’s error notification. A host tool that
+  throws ends its turn normally and the conversation is saved and
+  restored; a `POSIXlt` in a tool result’s `extra` is recorded as
+  `POSIXct` (shinychat’s recorded-turn check does not terminate on a
+  `POSIXlt`).
+
+- shinychat 0.5.1.9000 (exchange-tree history). Its `chat_ui()` /
+  `page_chat()` now lock the send box until a history owner announces
+  itself, and `chat_enable_history()` is defunct. Every codeagent chat
+  UI passes `history =` explicitly: the classic and page_chat layouts
+  and
+  [`codeagent_chat_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_chat_ui.md)
+  without history never wait. With history (`ui_layout = "dsh"`,
+  `codeagent_server(history = shinychat::history_options(...))`)
+  codeagent’s own turn loop drives shinychat’s history owner as
+  `chat_server()` does, so Edit and Retry make branches, Stop is
+  followed by Retry or a new message, and a reload restores the
+  conversation. Everything a turn shows (tool cards, the gated reply,
+  notes, block and request-failed messages, host suggestions) goes
+  through one bound stream; the owner records the real model context (no
+  presentation copy). The browser still gets only the gated display, but
+  the history store now holds the model’s context like codeagent’s
+  session log (raw replies, thinking, injected `<system-reminder>`
+  context, the system prompt) and every message as typed, including one
+  the input gate blocked – before, a host store held only the gated
+  presentation. codeagent’s session id and canvas are saved with each
+  exchange; on open, Edit, Retry and branch switch codeagent’s current
+  system prompt replaces the recorded one, and opening another
+  conversation resets the per-conversation state. Records from earlier
+  codeagent history continue from the session log when opened. With a
+  Data Shield, `title = "auto"` is off (see above for title functions).
+  Tool results are recorded as plain JSON (shinychat’s history cannot
+  write a classed display or a tag). Typeahead slash commands are
+  exchanges too. The internals used are pinned by
+  `tests/testthat/test-shinychat-contract.R`;
+  `tests/e2e/verify-shinychat-history.R` checks all three layouts in
+  Chromium.
+
+- [`codeagent_history_options()`](https://kaipingyang.github.io/codeagent/reference/codeagent_history_options.md)
+  now keeps conversations in a
+  [`shinychat::FileConversationStore`](https://posit-dev.github.io/shinychat/r/reference/FileConversationStore.html)
+  under the project directory and titles them by their first message;
+  the session-log store (which could only hold linear records) is
+  removed. Its earlier sessions stay in the session log.
+
+- `codeagent_chat_ui(voice = TRUE)`: a microphone in the input row using
+  the browser’s speech recognition (Web Speech API; Chrome / Edge send
+  the audio to their vendor’s service). The words go into the input,
+  never sent; hidden where the browser has no speech recognition.
+  [`codeagent_server()`](https://kaipingyang.github.io/codeagent/reference/codeagent_server.md)
+  fills the input (shared with the full app’s voice button).
+
+- [`codeagent_workspace_toggle_ui()`](https://kaipingyang.github.io/codeagent/reference/codeagent_workspace_toggle_ui.md):
+  hide the workspace beside the chat (a button at the left of its tab
+  strip) so the chat takes the width; while hidden, a button in the
+  chat’s top-right corner opens it as a drawer with Dock (back to side
+  by side) and close (Esc). Below `narrow` px the workspace is always
+  the drawer. A dot marks a new tab while it is not visible; opening a
+  tool card in the chat opens the drawer on it.
+
+- The `"ios"` theme also styles the components in the iOS way: blue user
+  bubbles, chip tool rows and suggestion pills, text workspace tabs with
+  a blue underline, and interaction cards as sheets with grouped field
+  cards, green switches and a blue primary button. Colours are CSS
+  variables (`--ca-ios-*`); the page canvas stays `--ca-app-canvas-bg`.
+
 - Workspace tabs: when the strip cannot show every tab, a “+N more”
   button at its end lists them all (with a filter past 8 tabs); the
   active tab is scrolled into view. `ws$retitle(tab, title)` changes a
@@ -22,9 +282,7 @@
 - Upstream packages updated to their current GitHub HEADs: ellmer, btw
   1.5.1, shiny 1.16.0, mcptools (MCP 2.0 support, stdio responses
   matched to their requests) and httr2 (including a faster
-  `unobfuscate()` for large request bodies, r-lib/httr2#926). shinychat
-  stays at its pinned commit until its breaking history changes are
-  adopted.
+  `unobfuscate()` for large request bodies, r-lib/httr2#926).
 
 - `staged_r_tool(run_sim, run_real)` (tool `StagedR`): a restricted
   counterpart of RunR for data the model must not see. Code is checked

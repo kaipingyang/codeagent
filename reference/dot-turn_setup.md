@@ -67,4 +67,5 @@ injection.
 
 ## Value
 
-`input` with system-reminder injected (same type as input).
+The turn contents: `input` with the system-reminder added as its own
+content block (a list, see `.inject_reminder_to_input()`).

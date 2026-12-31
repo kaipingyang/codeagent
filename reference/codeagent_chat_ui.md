@@ -21,7 +21,8 @@ codeagent_chat_ui(
   footer = NULL,
   history = FALSE,
   empty_layout = c("bottom", "center"),
-  empty_below = NULL
+  empty_below = NULL,
+  voice = FALSE
 )
 ```
 
@@ -45,8 +46,11 @@ codeagent_chat_ui(
 
 - history:
 
-  If `TRUE`, show shinychat's conversation history selector; pair it
-  with `codeagent_server(history = shinychat::history_options(...))`.
+  If `TRUE`, the chat is driven by shinychat's conversation history
+  (history selector, Edit and Retry, restore on reload); pair it with
+  `codeagent_server(history = shinychat::history_options(...))`, which
+  unlocks the send box. `FALSE` (default) for no history or
+  `history = "codeagent"`.
 
 - empty_layout:
 
@@ -62,6 +66,16 @@ codeagent_chat_ui(
   Optional UI shown under the input only while the conversation is empty
   (e.g. starter suggestions: elements with class `suggestion` are sent
   when clicked, as in a greeting).
+
+- voice:
+
+  `TRUE` adds a microphone button to the input row. It uses the
+  browser's own speech recognition (Web Speech API: Chrome and Edge send
+  the audio to their vendor's recognition service); the words it hears
+  are added to the input, not sent. Browsers without speech recognition
+  do not show the button. Pair it with
+  [`codeagent_server()`](https://kaipingyang.github.io/codeagent/reference/codeagent_server.md),
+  which fills the input.
 
 ## Value
 
