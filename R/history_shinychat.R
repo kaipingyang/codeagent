@@ -103,8 +103,8 @@ NULL
   })
 }
 
-# A history write codeagent attempted failed. The server log always gets the
-# exchange and the cause. A page that is still open is told the way shinychat
+# A history write codeagent attempted failed (.ca_log_failure(), area
+# "history"). The server log always gets the exchange and the cause. A page that is still open is told the way shinychat
 # tells it about its own failed writes (notify_error():
 # showNotification(type = "error", duration = NULL) with a fixed text, never
 # the cause -- which may name a path or, under a Data Shield, a protected
@@ -115,15 +115,8 @@ NULL
 # only. No retry.
 .history_log_failure <- function(what, node_id = NULL, cause = NULL, session = NULL,
                                  notice = NULL) {
-  warning(sprintf("[codeagent] history: %s%s%s", what,
-                  if (length(node_id)) paste0(" (exchange ", node_id, ")") else "",
-                  if (!is.null(cause)) paste0(": ", conditionMessage(cause)) else ""),
-          call. = FALSE)
-  open <- !is.null(session) && !isTRUE(tryCatch(session$isClosed(), error = function(e) TRUE))
-  if (open && is.character(notice) && length(notice) == 1L)
-    tryCatch(shiny::showNotification(notice, type = "error", duration = NULL, session = session),
-             error = function(e) NULL)
-  invisible(FALSE)
+  .ca_log_failure("history", what, if (length(node_id)) paste("exchange", node_id),
+                  cause, session = session, notice = notice)
 }
 
 # The page closed after the turn's reply was shown but before its stream's
@@ -1061,7 +1054,8 @@ codeagent_history_store <- function(store, data_shield = NULL, stale_after = NUL
   legacy <- is.null(values$codeagent_history)
   if (legacy && identical(operation, "open")) {
     tryCatch(restore_session_into_chat(chat, session_id = sid, cwd = cwd),
-             error = function(e) NULL)
+             error = function(e) .ca_log_failure("session", "could not restore the session log",
+                                                  .session_label(sid), e))
   } else {
     .session_sync_context(chat, cwd, sid, "rewind")
   }

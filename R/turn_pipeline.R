@@ -184,9 +184,8 @@ NULL
   settings <- if (inherits(client, "CodeagentClient")) client$settings else list()
   if (is.null(cwd)) cwd <- settings$cwd %||% getwd()
 
-  tryCatch(save_session(
-    chat, cwd, session_id, assistant_text_override = presentation_text),
-    error = function(e) NULL)
+  .save_session_logged(
+    chat, cwd, session_id, assistant_text_override = presentation_text)
 
   n    <- tryCatch(token_count_with_estimation(chat, allow_network = FALSE), error = function(e) 0L)
   lim  <- settings$model_limit %||% 200000L

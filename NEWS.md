@@ -1,5 +1,11 @@
 # codeagent (development version)
 
+* A session log that cannot be saved or restored (`save_session()`,
+  `restore_session_into_chat()` in the agent loop, the stream, the app,
+  sub-agents and the REPL) is now reported as a warning
+  (`[codeagent] session: ...`) through the same logger as failed history
+  writes, instead of being ignored silently. The turn still goes on.
+
 * `shield_context()`: a Data Shield strategy for identifier-shaped values the
   shield cannot look up (for example IDs of a study that is not loaded,
   written like a study ID). A value of letter/digit segments joined by `-` or

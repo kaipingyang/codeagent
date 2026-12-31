@@ -91,7 +91,8 @@ onclick = sprintf(
     ok <- tryCatch({
       restore_session_into_chat(chat, session_id = sid, cwd = cwd)
       TRUE
-    }, error = function(e) FALSE)
+    }, error = function(e)
+      .ca_log_failure("session", "could not load the session", .session_label(sid), e))
     if (!isTRUE(ok)) {
       shiny::showNotification("Session could not be loaded.",
                               type = "warning", duration = 3)

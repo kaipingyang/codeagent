@@ -184,9 +184,8 @@
   removed <- setdiff(before_ids, .chat_request_ids(chat))
   if (length(removed)) adapter$forget_requests(removed)
   if (!is.null(session_id))
-    tryCatch(save_session(chat, cwd, session_id,
-                          genui_state = .genui_snapshot(settings, chat)),
-             error = function(e) NULL)
+    .save_session_logged(chat, cwd, session_id,
+                          genui_state = .genui_snapshot(settings, chat))
   invisible(TRUE)
 }
 

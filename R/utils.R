@@ -477,3 +477,32 @@ truncate_tool_result <- function(content, tool_name = "default") {
     content
   }
 }
+
+# A write or read codeagent attempted in the background failed (a history
+# record, the session log). The server log always gets `area`, what failed,
+# the object (`detail`, e.g. "exchange n_0002") and the cause. An open page is
+# told with a fixed `notice` (never the cause, which may name a path or, under
+# a Data Shield, a protected value), only where given. No retry. FALSE.
+.ca_log_failure <- function(area, what, detail = NULL, cause = NULL, session = NULL,
+                            notice = NULL) {
+  warning(sprintf("[codeagent] %s: %s%s%s", area, what,
+                  if (length(detail)) paste0(" (", detail, ")") else "",
+                  if (!is.null(cause)) paste0(": ", conditionMessage(cause)) else ""),
+          call. = FALSE)
+  open <- !is.null(session) && !isTRUE(tryCatch(session$isClosed(), error = function(e) TRUE))
+  if (open && is.character(notice) && length(notice) == 1L)
+    tryCatch(shiny::showNotification(notice, type = "error", duration = NULL, session = session),
+             error = function(e) NULL)
+  invisible(FALSE)
+}
+
+.session_label <- function(session_id)
+  if (is.character(session_id) && length(session_id) == 1L)
+    paste("session", substr(session_id, 1L, 8L))
+
+# save_session() for the agent loop, the stream, the UI and sub-agents: a
+# failure is logged (.ca_log_failure()), never thrown into the turn.
+.save_session_logged <- function(chat, cwd, session_id, ...) {
+  tryCatch(save_session(chat, cwd, session_id, ...), error = function(e)
+    .ca_log_failure("session", "could not save the session log", .session_label(session_id), e))
+}

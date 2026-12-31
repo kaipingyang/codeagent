@@ -220,8 +220,7 @@ save_session <- function(chat, cwd = getwd(),
   if (is.null(session_id) || is.null(.validate_uuid(session_id))) return(invisible(FALSE))
   path <- file.path(.get_project_session_dir(cwd), paste0(session_id, ".jsonl"))
   if (!file.exists(path)) return(invisible(FALSE))
-  tryCatch(save_session(chat, cwd, session_id, context_event = context_event),
-           error = function(e) NULL)
+  .save_session_logged(chat, cwd, session_id, context_event = context_event)
   invisible(TRUE)
 }
 

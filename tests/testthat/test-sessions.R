@@ -132,3 +132,14 @@ test_that("save_session drops empty assistant turns (no stuck '...' on restore)"
   expect_length(roles, 2L)
   expect_false(any(roles == "assistant" & !nzchar(trimws(txts))))
 })
+
+test_that("a session log that cannot be written is logged, not thrown", {
+  local_mocked_bindings(save_session = function(...) stop("disk full"))
+  chat <- NULL
+  expect_warning(out <- .save_session_logged(chat, tempdir(), "0123456789abcdef"),
+                 "\\[codeagent\\] session: could not save the session log \\(session 01234567\\): disk full")
+  expect_false(out)
+  # the history logger is the same logger
+  expect_warning(.history_log_failure("x failed", "n_0001", simpleError("boom")),
+                 "[codeagent] history: x failed (exchange n_0001): boom", fixed = TRUE)
+})

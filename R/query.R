@@ -611,7 +611,7 @@ agent_loop <- function(user_input,
                     error = function(e) list(action = "allow"))
     if (identical(ups$action, "block")) {
       if (!is.null(session_id))
-        tryCatch(save_session(chat, cwd, session_id), error = function(e) NULL)
+        .save_session_logged(chat, cwd, session_id)
       return(list(response    = ups$message %||% "[Blocked by UserPromptSubmit hook]",
                   session_id  = session_id,
                   stop_reason = "hook_blocked"))
@@ -628,7 +628,7 @@ agent_loop <- function(user_input,
   ig <- .input_gate_guarded(user_input, settings, chat)
   if (identical(ig$action, "block")) {
     if (!is.null(session_id))
-      tryCatch(save_session(chat, cwd, session_id), error = function(e) NULL)
+      .save_session_logged(chat, cwd, session_id)
     return(list(response    = ig$text %||% "[Blocked by Data Shield input gate]",
                 session_id  = session_id,
                 stop_reason = "shield_blocked"))
@@ -727,9 +727,8 @@ agent_loop <- function(user_input,
     hooks$run_assistant_message(response), error = function(e) NULL)
 
   if (!is.null(session_id))
-    tryCatch(save_session(
-      chat, cwd, session_id, assistant_text_override = response),
-      error = function(e) NULL)
+    .save_session_logged(
+      chat, cwd, session_id, assistant_text_override = response)
 
   if (!is.null(hooks)) tryCatch(
     hooks$run_stop(finish$stop_reason, list(

@@ -705,7 +705,10 @@ codeagent_app <- function(
       if (identical(ui_layout, "dsh")) return()
       sid <- tryCatch(
         restore_session_into_chat(chat_obj, session_id = NULL, cwd = cwd),
-        error = function(e) NULL)
+        error = function(e) {
+          .ca_log_failure("session", "could not continue the last session", NULL, e)
+          NULL
+        })
       if (!is.null(sid)) {
         state$session_id <- sid
         # A restored conversation must never carry a stale live approval/question

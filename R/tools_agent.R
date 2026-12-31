@@ -456,9 +456,8 @@ codeagent_mcp_server <- function(tools = NULL,
   if (isTRUE(persist) && !inherits(data_shield, "DataShield")) {
     sid <- paste0("subagent-", substr(tryCatch(.generate_uuid_v4(),
                   error = function(e) "x"), 1L, 8L))
-    tryCatch(save_session(sub_chat, cwd, sid,
-                          title = description %||% "sub-agent"),
-             error = function(e) NULL)
+    .save_session_logged(sub_chat, cwd, sid,
+                          title = description %||% "sub-agent")
   }
   if (is.character(response)) return(response)
   "[Sub-agent completed with no text output]"

@@ -632,7 +632,7 @@ codeagent_console <- function(client, stream = TRUE, prompt_str = "\u203a ",
         keep <- max(0L, cur - 2L * n_back)
         kept <- tryCatch(truncate_chat_turns(client$chat, keep),
                          error = function(e) cur)
-        tryCatch(save_session(client$chat, cwd, session_id), error = function(e) NULL)
+        .save_session_logged(client$chat, cwd, session_id)
         cat(sprintf("[rewound %d exchange(s); %d turns kept]\n", n_back, kept))
         TRUE
       },
@@ -758,7 +758,7 @@ codeagent_console <- function(client, stream = TRUE, prompt_str = "\u203a ",
       }
       cat(if (is.character(resp)) .render_markdown(resp) else "[no response]", "\n")
       # Non-streaming path still needs teardown (save + budget).
-      tryCatch(save_session(client$chat, cwd, session_id), error = function(e) NULL)
+      .save_session_logged(client$chat, cwd, session_id)
       .repl_budget_line(client$chat, settings)
     }
 
@@ -767,7 +767,7 @@ codeagent_console <- function(client, stream = TRUE, prompt_str = "\u203a ",
     iteration <- iteration + 1L
   }
 
-  tryCatch(save_session(client$chat, cwd, session_id), error = function(e) NULL)
+  .save_session_logged(client$chat, cwd, session_id)
   cat(sprintf("Session saved: %s\n", substr(session_id, 1L, 8L)))
   invisible(session_id)
 }
