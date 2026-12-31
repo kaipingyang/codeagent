@@ -18,7 +18,11 @@
   `shield_regex()` strategy the built-ins still apply to the prompt. The
   prompt's regex rules now run after `value_match`, so a registered identifier
   is still found (and blocked by the input gate) when a shape rule matches it
-  too, and a regex redaction of the prompt is audited.
+  too, and a regex redaction of the prompt is audited. Each rule set keeps its
+  configured `ignore_case` on the prompt (before, the prompt always matched
+  case-insensitively). The prompt always keeps the built-in rules:
+  `shield_regex(include_defaults = FALSE)` drops them from tool results and
+  replies only, so what the user types stays checked for PII by default.
 
 * `codeagent_workspace_toggle_ui()`: "Hide" moves to the right end of the
   workspace tab strip with a chevron pointing right (panel-right-close); the

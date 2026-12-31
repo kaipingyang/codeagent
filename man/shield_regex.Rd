@@ -20,7 +20,9 @@ using PCRE (Perl-Compatible Regular Expression) syntax. Example:
 rules are appended after the built-ins.}
 
 \item{include_defaults}{Include built-in email, phone-like, common-token-prefix,
-and 18-character identity-number rules.}
+and 18-character identity-number rules. Applies to tool results and
+replies only: what the user types (\code{scan_prompt()}) is always checked
+against the built-in rules as well as the custom ones.}
 
 \item{replacement}{Marker inserted once per merged matching span when
 \code{on_fail = "redact"}.}
@@ -28,7 +30,8 @@ and 18-character identity-number rules.}
 \item{on_fail}{\code{"redact"} replaces only matching spans and preserves the rest
 of the tool result; \code{"block"} replaces the entire model-facing result.}
 
-\item{ignore_case}{Apply case-insensitive PCRE matching to all rules.}
+\item{ignore_case}{Apply case-insensitive PCRE matching to all rules of
+this rule set, on every edge (including the prompt).}
 }
 \value{
 A Data Shield scanner strategy specification.

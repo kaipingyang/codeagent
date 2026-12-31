@@ -507,12 +507,15 @@ shield_prompt <- function(on_fail = c("ask", "redact", "block")) {
 #'   `[0-9]+` means one or more digits. With `include_defaults = TRUE`, custom
 #'   rules are appended after the built-ins.
 #' @param include_defaults Include built-in email, phone-like, common-token-prefix,
-#'   and 18-character identity-number rules.
+#'   and 18-character identity-number rules. Applies to tool results and
+#'   replies only: what the user types (`scan_prompt()`) is always checked
+#'   against the built-in rules as well as the custom ones.
 #' @param replacement Marker inserted once per merged matching span when
 #'   `on_fail = "redact"`.
 #' @param on_fail `"redact"` replaces only matching spans and preserves the rest
 #'   of the tool result; `"block"` replaces the entire model-facing result.
-#' @param ignore_case Apply case-insensitive PCRE matching to all rules.
+#' @param ignore_case Apply case-insensitive PCRE matching to all rules of
+#'   this rule set, on every edge (including the prompt).
 #' @return A Data Shield scanner strategy specification.
 #' @examples
 #' pii <- shield_regex(on_fail = "redact")
@@ -837,6 +840,7 @@ DataShield <- R6::R6Class(
       private$egress_pipeline <- list()
       private$ingress_pipeline <- list()
       private$prompt_regex <- NULL
+      private$prompt_regex_ci <- NULL
       private$prompt_context <- NULL
       private$reviewers <- list()
       private$reviewer_factory <- NULL
@@ -1543,11 +1547,19 @@ DataShield <- R6::R6Class(
       if ("regex" %in% scanners) {
       t0 <- proc.time()[["elapsed"]]
       emit("regex", "scanning")
+      # the built-in rules always apply to the prompt, even under
+      # shield_regex(include_defaults = FALSE) (which only limits tool
+      # results); configured rules add to / replace same-named built-ins and
+      # keep their own ignore_case (built-ins not configured: TRUE)
+      rules <- .data_shield_default_regex_patterns()
+      rules[names(private$prompt_regex)] <- private$prompt_regex
+      rules_ci <- stats::setNames(rep(TRUE, length(rules)), names(rules))
+      rules_ci[names(private$prompt_regex_ci)] <- private$prompt_regex_ci
       regex_fn <- .data_shield_regex_scanner(
-        private$prompt_regex %||% .data_shield_default_regex_patterns(),
+        rules,
         replacement = "[REDACTED]",
         on_fail = if (identical(on_fail, "block")) "block" else "redact",
-        ignore_case = TRUE)
+        ignore_case = rules_ci)
       rx <- tryCatch(regex_fn(current, list(edge = "prompt")),
                      error = function(e)
                        stop("data_shield regex detector failed: ",
@@ -1797,6 +1809,7 @@ DataShield <- R6::R6Class(
     strategies = NULL,
     egress_pipeline = NULL,
     prompt_regex = NULL,
+    prompt_regex_ci = NULL,
     prompt_context = NULL,
     ingress_pipeline = NULL,
     reviewers = NULL,
@@ -1983,11 +1996,15 @@ DataShield <- R6::R6Class(
         private$egress_pipeline[[length(private$egress_pipeline) + 1L]] <- list(
           type = "scanner", name = cfg$name, fn = cfg$fn)
         # a shield_regex() rule set is the prompt edge's too (later ones add
-        # to / replace same-named rules); without one the built-ins apply
+        # to / replace same-named rules, each with its own ignore_case); the
+        # built-ins always apply to the prompt (scan_prompt())
         if (identical(cfg$name, "regex") && length(cfg$patterns)) {
           pr <- private$prompt_regex %||% character()
           pr[names(cfg$patterns)] <- cfg$patterns
           private$prompt_regex <- pr
+          ci <- private$prompt_regex_ci %||% logical()
+          ci[names(cfg$patterns)] <- isTRUE(cfg$ignore_case %||% TRUE)
+          private$prompt_regex_ci <- ci
         }
         # a shield_context() rule is the prompt edge's too (scan_prompt(), C)
         if (identical(cfg$name, "context") && is.list(cfg$context_rule))
@@ -2136,8 +2153,9 @@ refresh_data_shield_context <- function(client) {
 
 # Build a pure regex scanner closure.
 .data_shield_regex_scanner <- function(patterns, replacement, on_fail, ignore_case) {
-  for (pattern in patterns)
-    tryCatch(grepl(pattern, "", perl = TRUE, ignore.case = ignore_case),
+  for (label in names(patterns))
+    tryCatch(grepl(patterns[[label]], "", perl = TRUE,
+                   ignore.case = .data_shield_rule_ci(ignore_case, label)),
              error = function(e) stop("Invalid shield regex: ", conditionMessage(e), call. = FALSE))
   force(patterns); force(replacement); force(on_fail); force(ignore_case)
   function(text, context) {
@@ -2157,11 +2175,18 @@ refresh_data_shield_context <- function(client) {
   }
 }
 
+# `ignore_case`: one flag for every rule, or a named logical with one per rule.
+.data_shield_rule_ci <- function(ignore_case, label) {
+  if (length(ignore_case) > 1L || !is.null(names(ignore_case)))
+    return(isTRUE(ignore_case[[label]]))
+  isTRUE(ignore_case)
+}
+
 .data_shield_regex_spans <- function(text, patterns, ignore_case = TRUE) {
   rows <- list()
   for (label in names(patterns)) {
     matches <- gregexpr(patterns[[label]], text, perl = TRUE,
-                        ignore.case = ignore_case)[[1L]]
+                        ignore.case = .data_shield_rule_ci(ignore_case, label))[[1L]]
     lengths <- attr(matches, "match.length")
     keep <- matches > 0L & lengths > 0L
     if (any(keep)) {
