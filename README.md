@@ -690,6 +690,16 @@ server <- function(input, output, session) {
 }
 ```
 
+`codeagent_chat_ui()` also takes `empty_layout = "center"` (while the
+conversation is empty, the greeting and the input sit together in the middle
+of the chat; from the first message on the input is at the bottom),
+`empty_below =` (UI under the input only while the conversation is empty, e.g.
+starter suggestions: elements with class `suggestion` are sent when clicked)
+and `voice = TRUE` (a microphone button that adds what the browser's speech
+recognition hears to the input, without sending it; Chrome and Edge send the
+audio to their vendor's recognition service, and browsers without speech
+recognition do not show the button).
+
 The chat id is fixed to `"chat"`. Build the client per Shiny session with
 `register_tools = FALSE`: tools are registered after the first flush, once the
 UI's approval / question callbacks exist. Host tools get a declared
@@ -709,10 +719,13 @@ tool cards with gated arguments, no injected `<system-reminder>`. **The store
 holds more**, like codeagent's own session log: the model context each
 exchange ended with (raw replies before the output gate, thinking, the
 injected reminders with working directory, memories and `on_user_prompt`
-context, tool results, the system prompt) and every message exactly as typed
-or attached -- also one the Data Shield input gate then blocked or redacted.
-That is what lets opening, editing and retrying continue from the right
-context; keep the store server-side, where the session log may live.
+context, tool results, the system prompt). That is what lets opening, editing
+and retrying continue from the right context; keep the store server-side,
+where the session log may live. Typed messages (and the title) are stored as
+the Data Shield input gate let them through: a message with subject
+identifiers, or one the gate blocked, as a placeholder; a pasted table the
+user has not confirmed sending as a placeholder; other protected values as
+the redacted text the model got. Without a shield they are stored as typed.
 codeagent's session id and the canvas are saved with every exchange. With a
 Data Shield `title = "auto"` is turned off (a model-written title would be
 shown ungated) and the title is the first user message; a host title
@@ -739,7 +752,13 @@ codeagent_server(input, output, session, client,
 ```
 
 That is the setup for a **deployed app**: shinychat keeps its records in the
-store you choose. For **personal use**, `codeagent_history_options(cwd)` gives
+store you choose. A host that calls `shinychat::chat_server()` itself can give
+its store the same protections with `codeagent_history_store(store,
+data_shield =)`: stored user messages filtered by the Data Shield as above,
+values that cannot be read back taken out of recorded turns, and a schema-1
+conversation backed up to `v1_backup/` before shinychat rewrites it as schema
+2. `codeagent_history_restore_v1(dir)` puts those backups back (stop the app
+first; `dry_run = TRUE` only reports) for a rollback to an older shinychat. For **personal use**, `codeagent_history_options(cwd)` gives
 the same history selector with a `FileConversationStore` under codeagent's
 project directory (`<CODEAGENT_HOME>/projects/<project>/history/`),
 conversations partitioned by user and titled by their first message (no extra
@@ -790,6 +809,13 @@ srv <- codeagent_server(input, output, session, client,
   workspace = workspace_options(kinds = list(tfl), max_tabs = 12))
 srv$ws$open("tfl", "t_dm")    # from the host's own code
 ```
+
+`codeagent_workspace_toggle_ui("ca_ws")`, placed after a
+`bslib::layout_sidebar()` with the chat in the sidebar and the workspace in the
+main area, shows or hides the workspace beside the chat (a "Hide" button at the
+right of the tab strip, this button in the chat's corner to bring it back;
+opening a tool card brings it back on its tab). Layouts narrower than `narrow`
+px (default 840) show the chat alone and open the workspace as a drawer.
 
 `codeagent_app(ui_layout = "dsh")` uses the same workspace in its drawer.
 
