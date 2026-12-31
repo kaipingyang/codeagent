@@ -617,8 +617,11 @@ run_case <- function(case, app_path, root, ui_layout) {
     # Data Shield input gate must read them: a protected value inside the file
     # blocks the turn, a clean file goes through to the model (which is
     # unreachable here, so the turn ends in a withheld request failure).
+    # Sent as shinychat's composer sends it: the raw {text, attachments} wire
+    # value under its input type, decoded by shinychat's input handler.
     send_attachment <- function(body) value(sprintf(paste0(
-      "Shiny.setInputValue('chat_user_input', {text: 'Summarise the attached file.', ",
+      "Shiny.setInputValue('chat_user_input:shinychat.userInput', ",
+      "{text: 'Summarise the attached file.', ",
       "attachments: [{name: 'e2e.csv', mime: 'text/csv', ",
       "data_url: 'data:text/csv;base64,%s'}]}, {priority: 'event'}); return true;"),
       jsonlite::base64_enc(charToRaw(body))))
